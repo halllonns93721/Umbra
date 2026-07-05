@@ -144,11 +144,11 @@ jobs:
       - name: Set up Android SDK
         uses: android-actions/setup-android@v3
         with:
-          packages: |
-            platform-tools
-            platforms;android-${{ steps.tc.outputs.compile_sdk }}
-            build-tools;${{ steps.tc.outputs.build_tools }}
-            ndk;${{ steps.tc.outputs.ndk }}
+          # setup-android@v3 expects a SINGLE SPACE-SEPARATED string, not a YAML
+          # multi-line list. (A block scalar gets passed as one newline-joined
+          # argument and sdkmanager fails with "Failed to find package
+          # 'platform-tools\nplatforms;...'".) Mirror NagramX's staging.yml.
+          packages: "platform-tools platforms;android-${{ steps.tc.outputs.compile_sdk }} build-tools;${{ steps.tc.outputs.build_tools }} ndk;${{ steps.tc.outputs.ndk }}"
 
       - name: Print toolchain (sanity)
         run: |
