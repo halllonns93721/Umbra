@@ -1,18 +1,29 @@
 name: Build
 
-# CI is the PRIMARY build path for this project (the dev sandbox cannot host a
-# native Android build — 4GB RAM, no NDK, JDK 21 not 17). See STEP0_BASELINE.md.
+# CI is the PRIMARY build path for this project (the authoring sandbox cannot
+# host a native Android build — 4GB RAM, no NDK, JDK 21 mismatch). See
+# STEP0_BASELINE.md.
 #
-# Produces a signed Arm64 release APK of AyuGram4A (STEP 0) and publishes it as:
+# Builds NagramX (TG 12.8.1, GPL-3.0) @ the LIVE tip of branch `dev`.
+# Toolchain versions (AGP, compileSdk, ndkVersion, JDK, Gradle, CMake) are
+# READ FROM THE FRESHLY CLONED TREE — nothing is hardcoded, so upstream
+# toolchain bumps don't break CI.
+#
+# Produces a signed arm64-v8a release APK and publishes it as:
 #   - a workflow artifact (every run), and
 #   - a GitHub Release (on tags step0-* / p1-* / p2-* / p3-*).
 #
-# Signing:
-#   - If repo secrets TG_KS_BASE64, TG_KS_PASS, TG_KEY_PASS, TG_KS_ALIAS are set,
-#     the keystore is decoded from TG_KS_BASE64 and used (stable across runs).
-#   - Otherwise an EPHEMERAL keystore is generated for this run only. The APK
-#     installs fine on a clean device but cannot "upgrade" over a prior install
-#     signed with a different key. For STEP 0 (first install) that's acceptable.
+# REQUIRED REPO SECRETS (Settings -> Secrets and variables -> Actions):
+#   TELEGRAM_APP_ID    your api_id from https://my.telegram.org
+#   TELEGRAM_APP_HASH  your api_hash
+#
+# OPTIONAL (for stable signing; if absent, an ephemeral keystore is generated
+# per run — fine for a first install, but cannot "upgrade" over a differently-
+# signed prior install):
+#   TG_KS_BASE64  base64 of your tgfork.jks  (from scripts/00-gen-keystore.sh)
+#   TG_KS_PASS    keystore password
+#   TG_KS_ALIAS   key alias
+#   TG_KEY_PASS   key password
 
 on:
   push:
@@ -20,10 +31,10 @@ on:
     tags: [ 'step0-*', 'p1-*', 'p2-*', 'p3-*' ]
   workflow_dispatch:
     inputs:
-      flavor:
-        description: 'Gradle flavor (Arm64 | Afat | Arm32 | X86 | X86_64)'
+      abi:
+        description: 'ABI (arm64-v8a | x86_64 | both)'
         required: false
-        default: 'Arm64'
+        default: 'arm64-v8a'
 
 permissions:
   contents: write   # needed by softprops/action-gh-release
@@ -44,24 +55,90 @@ jobs:
         id: pin
         run: |
           . ./fork.meta
-          echo "fork_url=$FORK_URL"  >> "$GITHUB_OUTPUT"
-          echo "fork_sha=$FORK_SHA"  >> "$GITHUB_OUTPUT"
+          echo "fork_url=$FORK_URL"     >> "$GITHUB_OUTPUT"
           echo "fork_branch=$FORK_BRANCH" >> "$GITHUB_OUTPUT"
-          echo "::notice::Building $FORK_URL @ $FORK_SHA (branch $FORK_BRANCH)"
+          echo "::notice::Building $FORK_URL @ live tip of $FORK_BRANCH"
 
-      - name: Checkout AyuGram4A at pinned SHA
+      - name: Checkout NagramX (live tip of dev)
         uses: actions/checkout@v4
         with:
-          repository: AyuGram/AyuGram4A
-          ref: ${{ steps.pin.outputs.fork_sha }}
+          repository: risin42/NagramX
+          ref: ${{ steps.pin.outputs.fork_branch }}
           path: extera-src
           submodules: recursive
+          fetch-depth: 1
 
-      - name: Set up JDK 17
+      - name: Record resolved SHA
+        id: sha
+        working-directory: extera-src
+        run: |
+          SHA=$(git rev-parse HEAD)
+          DATE=$(git log -1 --format=%cI)
+          MSG=$(git log -1 --format=%s)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "short=${SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "::notice::Resolved NagramX $FORK_BRANCH @ $SHA ($DATE): $MSG"
+          echo "## Resolved base" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Repo: \`risin42/NagramX\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: \`$FORK_BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SHA: \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Date: $DATE" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Subject: $MSG" >> "$GITHUB_STEP_SUMMARY"
+
+      # ── Live-read toolchain from the cloned tree (nothing hardcoded) ──
+      - name: Parse toolchain versions from cloned tree
+        id: tc
+        working-directory: extera-src
+        run: |
+          set -eu
+          # AGP version: root build.gradle -> id 'com.android.application' version 'X.Y.Z'
+          AGP_VER=$(grep -oP "id 'com.android.application' version '\K[^']+" build.gradle | head -1)
+          # compileSdk / buildToolsVersion / ndkVersion / minSdk / targetSdk
+          # NagramX puts these in root build.gradle subprojects{} block.
+          COMPILE_SDK=$(grep -oP 'compileSdk\s*=\s*\K\d+' build.gradle | head -1)
+          BUILD_TOOLS=$(grep -oP 'buildToolsVersion\s*=\s*"\K[^"]+' build.gradle | head -1)
+          NDK_VER=$(grep -oP 'ndkVersion\s*=\s*"\K[^"]+' build.gradle | head -1)
+          MIN_SDK=$(grep -oP 'minSdk\s*=\s*\K\d+' build.gradle | head -1)
+          TARGET_SDK=$(grep -oP 'targetSdk\s*=\s*\K\d+' build.gradle | head -1)
+          # Java version: sourceCompatibility = JavaVersion.VERSION_XX
+          JAVA_VER=$(grep -oP 'sourceCompatibility\s*=\s*JavaVersion.VERSION_\K\d+' build.gradle | head -1)
+          # Gradle version from wrapper
+          GRADLE_VER=$(grep -oP 'gradle-\K[0-9.]+(?=-bin)' gradle/wrapper/gradle-wrapper.properties | head -1)
+          # TG version from gradle.properties
+          TG_VER=$(grep -oP 'APP_VERSION_NAME=\K.*' gradle.properties | head -1)
+
+          : "${AGP_VER:?AGP_VER not found}"
+          : "${COMPILE_SDK:?COMPILE_SDK not found}"
+          : "${BUILD_TOOLS:?BUILD_TOOLS not found}"
+          : "${NDK_VER:?NDK_VER not found}"
+          : "${JAVA_VER:?JAVA_VER not found}"
+          : "${GRADLE_VER:?GRADLE_VER not found}"
+          : "${TG_VER:?TG_VER not found}"
+
+          echo "agp=$AGP_VER"           >> "$GITHUB_OUTPUT"
+          echo "compile_sdk=$COMPILE_SDK" >> "$GITHUB_OUTPUT"
+          echo "build_tools=$BUILD_TOOLS" >> "$GITHUB_OUTPUT"
+          echo "ndk=$NDK_VER"           >> "$GITHUB_OUTPUT"
+          echo "min_sdk=$MIN_SDK"       >> "$GITHUB_OUTPUT"
+          echo "target_sdk=$TARGET_SDK" >> "$GITHUB_OUTPUT"
+          echo "java=$JAVA_VER"         >> "$GITHUB_OUTPUT"
+          echo "gradle=$GRADLE_VER"     >> "$GITHUB_OUTPUT"
+          echo "tg_ver=$TG_VER"         >> "$GITHUB_OUTPUT"
+
+          echo "## Toolchain (live-read from ${{ steps.sha.outputs.short }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- TG version: \`$TG_VER\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- AGP: \`$AGP_VER\`  Gradle: \`$GRADLE_VER\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- compileSdk: \`$COMPILE_SDK\`  buildTools: \`$BUILD_TOOLS\`  NDK: \`$NDK_VER\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- minSdk: \`$MIN_SDK\`  targetSdk: \`$TARGET_SDK\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- JDK: \`$JAVA_VER\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Set up JDK ${{ steps.tc.outputs.java }}
         uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: ${{ steps.tc.outputs.java }}
           cache: gradle
 
       - name: Set up Android SDK
@@ -69,34 +146,48 @@ jobs:
         with:
           packages: |
             platform-tools
-            platforms;android-33
-            ndk;21.4.7075529
-            cmake;3.22.1
+            platforms;android-${{ steps.tc.outputs.compile_sdk }}
+            build-tools;${{ steps.tc.outputs.build_tools }}
+            ndk;${{ steps.tc.outputs.ndk }}
 
-      - name: Print toolchain
+      - name: Print toolchain (sanity)
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           java -version
+          echo "sdkmanager installed packages:"
           sdkmanager --list_installed 2>/dev/null | head -30 || true
           df -h /
 
-      - name: Restore Gradle caches
+      - name: Tweak Gradle JVM args for runner memory
+        working-directory: extera-src
+        run: |
+          MEMORY_KB=$(awk '/MemTotal/ {print $2}' /proc/meminfo)
+          MEMORY_GB=$((MEMORY_KB / 1024 / 1024))
+          echo "Detected runner memory: ${MEMORY_GB}GB"
+          if [ "$MEMORY_GB" -ge 12 ]; then
+            sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
+            echo "org.gradle.jvmargs=-Xmx8G -XX:MaxMetaspaceSize=2G -XX:+UseParallelGC -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8" >> gradle.properties
+          fi
+          echo "--- gradle.properties ---"
+          cat gradle.properties
+
+      - name: Restore Gradle cache
         uses: actions/cache@v4
         with:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
             extera-src/.gradle
-          key: gradle-arm64-${{ steps.pin.outputs.fork_sha }}-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties') }}
-          restore-keys: gradle-arm64-${{ steps.pin.outputs.fork_sha }}-
+          key: nagramx-${{ steps.sha.outputs.sha }}-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties') }}
+          restore-keys: nagramx-${{ steps.sha.outputs.sha }}-
 
       - name: Resolve keystore
         id: ks
         env:
           TG_KS_BASE64: ${{ secrets.TG_KS_BASE64 }}
           TG_KS_PASS: ${{ secrets.TG_KS_PASS }}
-          TG_KEY_PASS: ${{ secrets.TG_KEY_PASS }}
           TG_KS_ALIAS: ${{ secrets.TG_KS_ALIAS }}
+          TG_KEY_PASS: ${{ secrets.TG_KEY_PASS }}
         run: |
           if [[ -n "$TG_KS_BASE64" ]]; then
             echo "::notice::Using stable keystore from repo secrets."
@@ -104,58 +195,89 @@ jobs:
             mkdir -p "$KS_DIR"
             echo "$TG_KS_BASE64" | base64 -d > "$KS_DIR/tgfork.jks"
             export TG_KS_PASS TG_KEY_PASS TG_KS_ALIAS TG_KS_REUSE=1
+            MODE="stable"
           else
             echo "::notice::No keystore secret set — generating EPHEMERAL keystore for this run."
             export TG_KS_PASS="ci-$(date +%s)-pass"
             export TG_KEY_PASS="$TG_KS_PASS"
             export TG_KS_ALIAS="tgfork-ci"
             export TG_KS_CN="tgfork-ci"
+            MODE="ephemeral"
           fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           bash scripts/00-gen-keystore.sh
           bash scripts/15-install-keystore.sh extera-src
 
-      - name: Build Arm64 release
-        id: build
+      - name: Write API keys to local.properties
+        env:
+          TELEGRAM_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TELEGRAM_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
         run: |
-          cd extera-src
-          chmod +x ./gradlew
-          FLAVOR="${{ github.event.inputs.flavor || 'Arm64' }}"
-          echo "::group::Gradle assemble${FLAVOR}Release"
-          if ! ./gradlew ":TMessagesProj:assemble${FLAVOR}Release" --no-daemon --stacktrace; then
-            echo "::warning::Build failed; retrying with -x lint (fork lint is noisy)."
-            ./gradlew ":TMessagesProj:assemble${FLAVOR}Release" --no-daemon -x lint -x lintVital${FLAVOR}Release --stacktrace
+          if [[ -z "$TELEGRAM_APP_ID" || -z "$TELEGRAM_APP_HASH" ]]; then
+            echo "::error::Repo secrets TELEGRAM_APP_ID / TELEGRAM_APP_HASH are required. NagramX has no safe built-in pair."
+            echo "::error::Set them in Settings -> Secrets and variables -> Actions, then re-run."
+            exit 1
           fi
-          echo "::endgroup::"
-          APK=$(find TMessagesProj/build/outputs/apk -name "*${FLAVOR}*release*.apk" -o -name "*${FLAVOR,,}*release*.apk" 2>/dev/null | head -1)
-          [[ -n "$APK" ]] || { echo "No APK found"; exit 1; }
+          if [[ "$TELEGRAM_APP_ID" == "6" || "$TELEGRAM_APP_ID" == "4" ]]; then
+            echo "::error::Refusing to build with placeholder TELEGRAM_APP_ID=$TELEGRAM_APP_ID (Telegram public sample). Set your own."
+            exit 1
+          fi
+          # Merge into extera-src/local.properties (15-install-keystore.sh created it).
+          LP="extera-src/local.properties"
+          grep -vE '^(TELEGRAM_APP_ID|TELEGRAM_APP_HASH)=' "$LP" > "$LP.tmp" || true
+          mv "$LP.tmp" "$LP"
+          {
+            echo "TELEGRAM_APP_ID=$TELEGRAM_APP_ID"
+            echo "TELEGRAM_APP_HASH=$TELEGRAM_APP_HASH"
+          } >> "$LP"
+          chmod 600 "$LP"
+          echo "Wrote TELEGRAM_APP_ID/HASH to $LP (values redacted)."
+          echo "Signing mode: ${{ steps.ks.outputs.mode }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build arm64-v8a release
+        id: build
+        env:
+          NATIVE_TARGET: ${{ github.event.inputs.abi == 'both' && '' || github.event.inputs.abi || 'arm64-v8a' }}
+        working-directory: extera-src
+        run: |
+          echo "::notice::NATIVE_TARGET='${NATIVE_TARGET:-both (arm64-v8a + x86_64)}'"
+          chmod +x ./gradlew
+          if ! ./gradlew TMessagesProj:assembleRelease --no-daemon --stacktrace; then
+            echo "::warning::Build failed; retrying with -x lint."
+            ./gradlew TMessagesProj:assembleRelease --no-daemon -x lint -x lintVitalRelease --stacktrace
+          fi
+          APK=$(find TMessagesProj/build/outputs/apk -name '*arm64-v8a*release*.apk' 2>/dev/null | head -1)
+          [[ -n "$APK" ]] || APK=$(find TMessagesProj/build/outputs/apk -name '*arm64-v8a*.apk' 2>/dev/null | head -1)
+          [[ -n "$APK" ]] || { echo "No arm64-v8a APK found"; ls -R TMessagesProj/build/outputs/apk; exit 1; }
           echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
-          echo "flavor=$FLAVOR" >> "$GITHUB_OUTPUT"
-          # Stash APK name with commit short sha for the release asset
-          SHORT_SHA=${GITHUB_SHA::7}
-          APK_NAME="MyForkTelegram-${FLAVOR}-release-${SHORT_SHA}.apk"
-          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          SHORT_SHA=${{ steps.sha.outputs.short }}
+          APK_NAME="MyForkTelegram-arm64-v8a-release-${SHORT_SHA}.apk"
           cp "$APK" "../$APK_NAME"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "## Build output" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK: \`$APK_NAME\`" >> "$GITHUB_STEP_SUMMARY"
+          ls -lh "../$APK_NAME" | awk '{print "- Size: "$5}' >> "$GITHUB_STEP_SUMMARY"
 
       - name: Verify signing
+        working-directory: extera-src
         run: |
           APK="${{ steps.build.outputs.apk_path }}"
-          cd extera-src
-          "$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner" verify --verbose "$APK" || true
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --verbose "$APK" || true
 
-      - name: Disk + log tail (for debugging)
+      - name: Disk + debug tail
         if: always()
         run: |
           df -h /
-          echo "--- last 60 lines of gradle output are in the build step above ---"
+          echo "--- gradle output is in the build step above ---"
 
       - name: Upload APK artifact
-        if: always() && steps.build.outputs.apk_path != ''
+        if: always() && steps.build.outputs.apk_name != ''
         uses: actions/upload-artifact@v4
         with:
-          name: MyForkTelegram-${{ steps.build.outputs.flavor }}-release-${{ github.sha }}
-          path: |
-            ${{ steps.build.outputs.apk_path }}
-            ${{ steps.build.outputs.apk_name }}
+          name: MyForkTelegram-arm64-v8a-release-${{ steps.sha.outputs.short }}
+          path: ${{ steps.build.outputs.apk_name }}
           if-no-files-found: error
           retention-days: 30
 
@@ -170,14 +292,15 @@ jobs:
           draft: false
           prerelease: ${{ !startsWith(github.ref, 'refs/tags/step0-') }}
           body: |
-            ## MyForkTelegram — ${{ steps.build.outputs.flavor }} release
+            ## MyForkTelegram — arm64-v8a release
 
-            **Fork pin**: AyuGram4A @ ${{ steps.pin.outputs.fork_sha }} (branch ${{ steps.pin.outputs.fork_branch }})
+            **Base**: `risin42/NagramX` @ `${{ steps.sha.outputs.sha }}` (branch `${{ steps.pin.outputs.fork_branch }}`)
+            **TG version**: ${{ steps.tc.outputs.tg_ver }}
+            **Toolchain**: AGP ${{ steps.tc.outputs.agp }} / Gradle ${{ steps.tc.outputs.gradle }} / compileSdk ${{ steps.tc.outputs.compile_sdk }} / NDK ${{ steps.tc.outputs.ndk }} / JDK ${{ steps.tc.outputs.java }}
+            **Build**: GitHub Actions `ubuntu-latest`, signed.
+            **Signing**: ${{ steps.ks.outputs.mode }}
 
-            **Build**: GitHub Actions (ubuntu-latest), JDK 17, NDK 21.4.7075529, CMake 3.22.1.
+            **STEP 0 status**: baseline NagramX build. No P1/P2/P3 features yet.
+            Install on Android 14, log in with your own account.
 
-            **Signing**: ${{ secrets.TG_KS_BASE64 != '' && 'stable (repo secret keystore)' || 'EPHEMERAL (this run only — will not upgrade over other signed installs)' }}
-
-            **STEP 0 status**: baseline build. No P1/P2/P3 features yet. Install on Android 14, log in with your own account, enable the AyuGram Python Plugins Engine.
-
-            > If signing says EPHEMERAL: uninstall any prior build before installing this APK.
+            > If signing says `ephemeral`: uninstall any prior build before installing this APK.

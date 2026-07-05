@@ -1,44 +1,45 @@
 #!/usr/bin/env bash
-# Clone the base fork at the pinned SHA from fork.meta (single source of truth).
+# Clone the base fork at the LIVE tip of FORK_BRANCH from fork.meta.
+# Records the resolved SHA (for the checkpoint) but does NOT pin it — next
+# build always tracks the live branch tip.
 # Usage: scripts/10-clone-base.sh [dest]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 META="$SCRIPT_DIR/fork.meta"
 [[ -f "$META" ]] || { echo "Missing: $META"; exit 1; }
-
 # shellcheck disable=SC1090
 . "$META"
-DEST="${1:-../extera-src}"
 
+DEST="${1:-../extera-src}"
 echo "Fork:   $FORK_URL"
-echo "Branch: $FORK_BRANCH"
-echo "SHA:    $FORK_SHA"
+echo "Branch: $FORK_BRANCH (LIVE tip — not pinned)"
 echo "Dest:   $DEST"
 
 if [[ -d "$DEST/.git" ]]; then
-  echo "Destination exists. Hard-resetting to pinned SHA."
-  git -C "$DEST" fetch --depth=1 origin "$FORK_SHA"
-  git -C "$DEST" checkout -f "$FORK_SHA"
+  echo "Destination exists. Fetching + resetting to live branch tip."
+  git -C "$DEST" fetch origin "$FORK_BRANCH"
+  git -C "$DEST" checkout -f "$FORK_BRANCH"
+  git -C "$DEST" reset --hard "origin/$FORK_BRANCH"
 else
-  git clone --depth=1 --branch "$FORK_BRANCH" "$FORK_URL" "$DEST"
-  git -C "$DEST" fetch --depth=1 origin "$FORK_SHA"
-  git -C "$DEST" checkout -f "$FORK_SHA"
+  git clone --branch "$FORK_BRANCH" "$FORK_URL" "$DEST"
 fi
 
 cd "$DEST"
 git submodule update --init --recursive --depth=1 || {
-  echo "WARNING: submodule update had non-fatal issues (some forks pin huge submodules)."
-  echo "Re-running with --recommend-shallow off…"
+  echo "WARNING: submodule update had non-fatal issues; retrying full…"
   git submodule update --init --recursive || true
 }
 
 SHA=$(git rev-parse HEAD)
-TAG=$(git describe --tags 2>/dev/null || echo "(no tag)")
+DATE=$(git log -1 --format=%cI)
+MSG=$(git log -1 --format=%s)
 echo
-echo "=== Base fork checked out ==="
-echo "URL:  $FORK_URL"
-echo "SHA:  $SHA  (pinned: $FORK_SHA)"
-echo "Tag:  $TAG"
-[[ "$SHA" == "$FORK_SHA" ]] || echo "WARNING: HEAD ($SHA) != pinned ($FORK_SHA)"
-echo "Record these in CHECKPOINT_STEP0.md."
+echo "=== Base fork checked out (LIVE) ==="
+echo "URL:    $FORK_URL"
+echo "Branch: $FORK_BRANCH"
+echo "SHA:    $SHA"
+echo "Date:   $DATE"
+echo "Msg:    $MSG"
+echo
+echo "Record SHA '$SHA' in CHECKPOINT_STEP0.md."

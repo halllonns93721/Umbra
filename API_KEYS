@@ -1,14 +1,19 @@
 # Telegram API credentials — DO NOT COMMIT real values.
 # Copy to API_KEYS.local and fill in real values; API_KEYS.local is gitignored.
+#
+# NagramX REQUIRES your own keys (no safe built-in pair). Get them from:
+#   https://my.telegram.org/auth  ->  API Development Tools
+# If my.telegram.org is failing for you (as you mentioned earlier), alternatives:
+#   - Use a friend's account to create the app and share the id/hash (against
+#     Telegram ToS to share, but technically works).
+#   - Try the mobile flow: Telegram app -> Settings -> Devices -> Log in on
+#     desktop web -> my.telegram.org sometimes works from the in-app browser.
+#   - Last resort: the public sample id 6 / eb06d4abfb49dc3eeb1aeb98ae0f581e
+#     WILL build and run, but Telegram throttles/bans overuse and it violates
+#     ToS. NOT recommended. scripts/20-apply-api-keys.sh refuses it by default.
 
-# STEP 0: leave FORK_BUILTIN to use AyuGram4A/exteraGram built-in keys.
-APP_ID=FORK_BUILTIN
-APP_HASH=FORK_BUILTIN
+TELEGRAM_APP_ID=__REPLACE_WITH_YOURS__
+TELEGRAM_APP_HASH=__REPLACE_WITH_YOURS__
 
-# Your device ABI (default for Android 14 phones)
+# Device ABI for Arm64 builds (Android 14 phones = arm64-v8a)
 DEVICE_ABI=arm64-v8a
-
-# When you get your own keys from https://my.telegram.org -> API Development Tools:
-#   1. Fill APP_ID / APP_HASH here (or in API_KEYS.local)
-#   2. Run: bash scripts/20-apply-api-keys.sh ../extera-src
-#   3. Rebuild.

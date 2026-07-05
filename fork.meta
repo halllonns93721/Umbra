@@ -1,17 +1,38 @@
-# Fork pin — single source of truth for which base commit we build against.
-# CI ( .github/workflows/build.yml ) and scripts/10-clone-base.sh both read this.
-# Bump the SHA here when you want to rebase to a newer upstream commit.
-
-FORK_URL=https://github.com/AyuGram/AyuGram4A.git
-FORK_BRANCH=rewrite
-FORK_SHA=7013145676d36d82ee13c02a89f72097b7490dcd
-
-# Observed fork toolchain (for reference; CI installs these):
-#   AGP 7.4.2 / Gradle 7.5.1 / compileSdk 33 / targetSdk 33 / minSdk 21
-#   ndkVersion "21.4.7075529"  (NDK r21e)
-#   Java sourceCompatibility VERSION_11  (builds on JDK 17)
+# Fork pin — single source of truth for which base repo+branch we build against.
+# CI (.github/workflows/build.yml) and scripts/10-clone-base.sh both read this.
 #
-# WARNING: GitHub reports AyuGram4A repo pushed_at = 2023-09-11. This pin is
-# old. If the resulting TG version is too far behind the "12.8.1+" baseline you
-# mentioned, we fork AyuGram4A into your account and rebase onto a newer
-# exteraGram main. Flagged, not hidden.
+# We track the LIVE tip of the branch (no hardcoded SHA). CI records the actual
+# resolved SHA at build time (from git rev-parse HEAD after checkout) and stamps
+# it into the artifact name + release notes.
+#
+# Toolchain versions (AGP, compileSdk, ndkVersion, JDK, CMake, Gradle) are NOT
+# hardcoded anywhere — CI reads them from the freshly cloned tree and installs
+# exactly those. This makes the build robust to upstream toolchain bumps.
+
+FORK_URL=https://github.com/risin42/NagramX.git
+FORK_BRANCH=dev
+
+# Reference values observed at probe time (2026-07-05, HEAD 2bcd1bde...):
+#   TG version  : 12.8.1  (APP_VERSION_NAME)
+#   AGP         : 9.2.1
+#   Gradle      : 9.6.0
+#   compileSdk  : 36        buildTools 36.0.0
+#   ndkVersion  : 27.2.12479018
+#   minSdk/targetSdk : 27 / 36
+#   Java/Kotlin : VERSION_21  -> JDK 21 (NOT 17)
+#   CMake       : 3.31.6+
+#   Build cmd   : NATIVE_TARGET=arm64-v8a ./gradlew TMessagesProj:assembleRelease
+#   APK glob    : TMessagesProj/build/outputs/apk/release/*arm64-v8a*.apk
+#   Package     : nu.gpu.nagram / nu.gpu.nagramx
+#
+# Signing (NagramX convention — NO source patches needed):
+#   Keystore file : TMessagesProj/release.keystore  (2726 B placeholder ships in repo)
+#   local.properties keys:
+#     KEYSTORE_PASS, ALIAS_NAME, ALIAS_PASS          (signing)
+#     TELEGRAM_APP_ID, TELEGRAM_APP_HASH             (API keys — REQUIRED, no safe built-in)
+#     sdk.dir                                         (written by CI)
+#
+# API KEYS: NagramX REQUIRES the user's own TELEGRAM_APP_ID/TELEGRAM_APP_HASH.
+# The build.gradle fallback (appId=6) is Telegram's public sample id — using it
+# in production violates Telegram ToS and gets rate-limited. Do NOT commit
+# placeholder keys. CI reads them from repo secrets.

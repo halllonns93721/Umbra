@@ -7,24 +7,37 @@ Python/sed script under `apply/` when a real diff would be too fragile.
 ## Layering (see docs/ARCHITECTURE.md)
 
 ```
-L0  upstream base       AyuGram4A = exteraGram + Chaquopy engine   (inherited)
-L1  STEP 0              signing + api-key swap                      (this milestone)
-L2  P1 core (AyuGram)   ghost mode, deleted/edited history,         (mostly inherited —
-                        message filters, self-destruct media,         just wire toggles)
-                        local premium
-L3  P1 QoL              deep UI, Monet themes, reworked player,      (inherited from
-                        no-compress media, translator, square          exteraGram)
-                        avatars, contact-sync OFF, etc.
-L4  P1 unique           masks, decoy mode, IFTTT automation,         (NEW native patches)
+L0  upstream base       risin42/NagramX @ dev (LIVE)                  (inherited)
+                        = Nagram + AyuGram + exteraGram + Cherrygram features
+                        (ghost mode, anti-delete/anti-recall, local premium)
+L1  STEP 0              signing + API keys via local.properties         (this milestone)
+                        (NO source patches — NagramX reads everything from
+                         local.properties already)
+L2  P1 core             verify/extend AyuGram features already inherited (mostly toggles)
+L3  P1 QoL              deep UI, Monet themes, reworked player, etc.    (mostly inherited)
+L4  P1 unique           masks, decoy mode, IFTTT automation,            (NEW native patches)
                         deferred self-destruct (caveat), geo profiles,
                         timeline mode, focus inbox, theme-as-code,
                         plugin store
-L5  P2 tunnel           in-process AmneziaWG (wireguard-go netstack) (NEW native)
+L5  P2 tunnel           in-process AmneziaWG (wireguard-go netstack)    (NEW native)
                         + local SOCKS5, MTProto fallback
-L6  P3 AI               Python plugin (Chaquopy) + self-hosted       (NEW plugin + server)
-                        Ollama over tunnel; in-chat actions;
+L6  P3 AI               Chaquopy port (STEP 0.5) + Python plugin +      (NEW plugin + server)
+                        self-hosted Ollama over tunnel; in-chat actions;
                         semantic search via local embeddings
 ```
+
+## STEP 0 note: zero source patches
+
+NagramX reads ALL of these from `local.properties` (or `LOCAL_PROPERTIES` env):
+
+| Purpose | local.properties keys |
+|---------|----------------------|
+| Signing | `KEYSTORE_PASS`, `ALIAS_NAME`, `ALIAS_PASS` (+ keystore file at `TMessagesProj/release.keystore`) |
+| API keys | `TELEGRAM_APP_ID`, `TELEGRAM_APP_HASH` |
+| SDK | `sdk.dir` |
+
+So STEP 0 needs **no source patches** — just keystore install + local.properties.
+Patches start at P1.
 
 ## Naming
 
@@ -32,12 +45,6 @@ L6  P3 AI               Python plugin (Chaquopy) + self-hosted       (NEW plugin
 patches/<milestone>/<NNNN>-<slug>.patch
 patches/<milestone>/apply/<NNNN>-<slug>.sh
 ```
-
-Examples:
-- `patches/step0/0001-signing-apply-from.patch` (currently applied via script instead)
-- `patches/p1/0010-ghost-mode-toggle.patch`
-- `patches/p2/0001-wireguard-go-netstack-so.patch`
-- `patches/p3/0010-ai-summarize-action.py`
 
 ## Rule
 

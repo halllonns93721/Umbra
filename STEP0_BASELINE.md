@@ -1,173 +1,165 @@
-# STEP 0 — Working Baseline Build
+# STEP 0 — Working Baseline Build (NagramX)
 
-**Goal:** a clean, signed, installable APK of AyuGram4A (= exteraGram + Chaquopy)
-that logs in on Android 14, with the Python Plugins Engine enabled. **No new
-features yet.**
+**Goal:** a clean, signed, installable APK of NagramX (TG 12.8.1, GPL-3.0) that
+logs in on Android 14. **No new features yet.**
 
-**Status:** `[UNVERIFIED]` — not yet built. Two paths to a build:
+**Base:** `risin42/NagramX` @ live tip of branch `dev`. SHA recorded at build time.
 
-| Path | Where | Status |
-|------|-------|--------|
-| **A. GitHub Actions CI** (PRIMARY) | `.github/workflows/build.yml` on `ubuntu-latest` (4 core / 16 GB / 14 GB) | Ready to run; needs push to your GitHub repo |
-| **B. Local build** (your machine) | `scripts/30-build-arm64-release.sh` | Cookbook ready; you run on a ≥16 GB RAM Linux box |
-
-> ### Why CI is primary
-> The authoring sandbox (4 GB RAM, no swap, 8 GB disk, no NDK/CMake, JDK 21 not
-> 17) **physically cannot** host a native AyuGram4A build. This was verified by
-> direct measurement, not assumed. CI was pre-authorized as the fallback. Local
-> build (path B) remains available if you later want faster iteration on your
-> own hardware.
+**Status:** `[UNVERIFIED]` — buildkit ready locally; **NOT pushed** because NagramX
+requires your own `TELEGRAM_APP_ID`/`TELEGRAM_APP_HASH` (no safe built-in pair).
 
 ---
 
-## Fork pin (single source of truth)
+## ⛔ Blocker: API keys required
 
-`fork.meta` pins:
-```
-FORK_URL=https://github.com/AyuGram/AyuGram4A.git
-FORK_BRANCH=rewrite
-FORK_SHA=7013145676d36d82ee13c02a89f72097b7490dcd
-```
-Toolchain observed at that SHA:
-- AGP 7.4.2 / Gradle 7.5.1
-- `compileSdk 33` / `targetSdk 33` / `minSdk 21`
-- `ndkVersion "21.4.7075529"` (NDK r21e)
-- `sourceCompatibility VERSION_11` → builds on **JDK 17**
+NagramX's `TMessagesProj/build.gradle` (lines 88–94) falls back to `appId = '6'`
+(Telegram's public sample api_id) if you don't supply your own. Using id 6 in
+production violates Telegram ToS and gets rate-limited/banned. Your own ground
+rule says "do NOT commit placeholder keys." So:
 
-> ⚠️ **Stale-warning**: GitHub reports AyuGram4A `pushed_at = 2023-09-11`. This
-> pin is older than the "12.8.1+ baseline" you mentioned. We build it as-is for
-> STEP 0; if the resulting TG version is too old, we fork AyuGram4A into your
-> account and rebase onto a newer exteraGram `main`. **Flagged, not hidden.**
+**You must provide `TELEGRAM_APP_ID` + `TELEGRAM_APP_HASH` before CI can build.**
 
----
+Get them from https://my.telegram.org/auth → API Development Tools. If
+my.telegram.org is failing for you (you mentioned this earlier), see
+`API_KEYS` for workarounds.
 
-## Signing (corrected approach — no source patches)
+Two ways to provide them (pick one):
 
-The fork's `TMessagesProj/build.gradle` already declares:
-```groovy
-signingConfigs {
-    release {
-        storeFile file("config/extera.jks")
-        storePassword localProperties.getProperty("SIGNING_KEY_STORE_PASSWORD")
-        keyAlias    localProperties.getProperty("SIGNING_KEY_ALIAS")
-        keyPassword localProperties.getProperty("SIGNING_KEY_PASSWORD")
-    }
-}
-```
-and ships a 2.6 KB placeholder `TMessagesProj/config/extera.jks`.
+### Option A — self-serve repo secrets (recommended; keys never touch chat)
+1. Go to https://github.com/halllonns93721/MyForkTelegram/settings/secrets/actions
+2. Add repo secret `TELEGRAM_APP_ID` = your numeric api_id
+3. Add repo secret `TELEGRAM_APP_HASH` = your api_hash string
+4. (Optional, for stable signing) Add `TG_KS_BASE64` / `TG_KS_PASS` / `TG_KS_ALIAS` / `TG_KEY_PASS` — see "Stable signing" below.
+5. Tell me "secrets set" — I push the buildkit + trigger CI.
 
-So STEP 0 signing needs **zero source edits**:
-1. `scripts/00-gen-keystore.sh` → generates `tgfork.jks` + `keystore.properties` + `local.properties.fragment`.
-2. `scripts/15-install-keystore.sh <extera-src>` → copies our keystore over the placeholder `config/extera.jks`, writes fork-root `local.properties` with the `SIGNING_KEY_*` props.
-
-No `apply from:` injection. No `signingConfig` conflicts. Clean.
+### Option B — paste keys in chat (faster; keys pass through chat)
+Paste `TELEGRAM_APP_ID` + `TELEGRAM_APP_HASH`. I set them as repo secrets via
+the GitHub API (using your PAT), then push + trigger. Keys end up in the same
+repo secrets as Option A; they are NOT committed to the repo.
 
 ---
 
-## Path A — CI build (primary)
+## Toolchain (live-read by CI — nothing hardcoded)
 
-### A.1 Push this buildkit repo to your GitHub
+CI parses these from the freshly cloned tree and installs exactly them:
+
+| Component | Value (at probe time 2026-07-05) |
+|-----------|---------------------------------|
+| TG version | 12.8.1 |
+| AGP | 9.2.1 |
+| Gradle | 9.6.0 |
+| compileSdk / buildTools | 36 / 36.0.0 |
+| ndkVersion | 27.2.12479018 (NDK r27b) |
+| minSdk / targetSdk | 27 / 36 |
+| JDK | 21 (NOT 17) |
+| CMake | 3.31.6+ |
+| Build cmd | `NATIVE_TARGET=arm64-v8a ./gradlew TMessagesProj:assembleRelease` |
+| APK glob | `TMessagesProj/build/outputs/apk/release/*arm64-v8a*.apk` |
+| Package | `nu.gpu.nagram` / `nu.gpu.nagramx` |
+
+---
+
+## Signing (zero source patches)
+
+NagramX reads signing creds from `local.properties` and ships a 2726 B
+placeholder `TMessagesProj/release.keystore`. STEP 0 signing needs **zero
+source edits**:
+
+| `local.properties` key | Purpose |
+|------------------------|---------|
+| `KEYSTORE_PASS` | keystore password |
+| `ALIAS_NAME` | key alias |
+| `ALIAS_PASS` | key password |
+| `TELEGRAM_APP_ID` | your api_id |
+| `TELEGRAM_APP_HASH` | your api_hash |
+| `sdk.dir` | Android SDK path (CI sets this) |
+
+- `scripts/00-gen-keystore.sh` → generates `tgfork.jks` + `keystore.properties` + `local.properties.fragment`.
+- `scripts/15-install-keystore.sh <extera-src>` → copies our keystore over the placeholder `TMessagesProj/release.keystore`, merges `KEYSTORE_PASS`/`ALIAS_NAME`/`ALIAS_PASS` + `sdk.dir` into `local.properties`.
+
+### Stable signing (optional, recommended before P1)
+Without `TG_KS_BASE64` secret, CI generates an **ephemeral** keystore per run —
+fine for a first install, but you can't "upgrade" over a differently-signed
+prior install. For stable signing, generate the keystore locally once and set
+these repo secrets:
 ```bash
+# On your local machine:
 cd telegram-buildkit
-git remote add origin https://github.com/halllonns93721/MyForkTelegram.git
-git branch -M main
-git push -u origin main
+bash scripts/00-gen-keystore.sh
+# Now set these 4 repo secrets from keystore.properties:
+#   TG_KS_BASE64 = base64 < ~/.android/tg-fork-keystore/tgfork.jks
+#   TG_KS_PASS   = (keystore password you entered)
+#   TG_KS_ALIAS  = tgfork  (or whatever alias you chose)
+#   TG_KEY_PASS  = (key password you entered)
+base64 -w0 < ~/.android/tg-fork-keystore/tgfork.jks  # paste this as TG_KS_BASE64
 ```
-(You paste a fine-grained PAT scoped to **this repo only** when the agent asks.)
 
-### A.2 Trigger the build
-On push to `main`, the workflow runs automatically and uploads the APK as an
-Actions artifact (30-day retention).
+---
 
-To get a **downloadable Release APK**, push a tag:
-```bash
-git tag step0-arm64-1
-git push origin step0-arm64-1
-```
-The workflow creates a GitHub Release named `step0-arm64-1` with the signed APK
-attached.
+## Build path: GitHub Actions CI (primary)
 
-### A.3 (Optional) Stable signing via repo secret
-Without a secret, CI generates an **ephemeral** keystore per run — fine for a
-first install, but you can't "upgrade" over a differently-signed prior install.
-For stable signing, set these **repo secrets** (Settings → Secrets and variables → Actions):
-| Secret | Value |
-|--------|-------|
-| `TG_KS_BASE64` | `base64 < tgfork.jks` (from your local `scripts/00-gen-keystore.sh` run) |
-| `TG_KS_PASS` | keystore password |
-| `TG_KEY_PASS` | key password |
-| `TG_KS_ALIAS` | key alias (`tgfork`) |
+The authoring sandbox (4 GB RAM, no NDK, JDK 21 mismatch on host) physically
+cannot host a native NagramX build. CI is the primary path.
 
-Then every CI build is signed with your stable key. **Recommended** before any
-P1 work so test installs can upgrade in place.
+### What happens when you say "go"
+1. I `git remote add origin https://github.com/halllonns93721/MyForkTelegram.git`
+2. `git branch -M main && git push -u origin main` — pushes buildkit + workflow.
+3. Push to `main` triggers CI automatically: builds arm64-v8a release, uploads
+   APK as an Actions artifact (30-day retention).
+4. For a downloadable Release APK, I tag `step0-arm64-1` and push it → CI
+   creates a GitHub Release with the signed APK attached.
+5. I report: CI run URL, resolved NagramX SHA, build-log summary, APK link.
 
-### A.4 Watch the run
-- Actions tab → "Build" workflow. ~20–40 min for Arm64 release.
-- The "Verify signing" step prints `Verified using v1/v2/v3 scheme: true`.
-- Artifact download: scroll to the bottom of the run → "Artifacts".
+### Watch the run
+- Actions tab → "Build" workflow. ~20–40 min for arm64-v8a release.
+- "Verify signing" step prints `Verified using v1/v2/v3 scheme: true`.
+- Artifact download: scroll to bottom of the run → "Artifacts".
 
 ---
 
 ## Path B — Local build (your machine, optional)
 
-### B.0 Prereqs (Linux, ≥16 GB RAM)
-| Tool | Version |
-|------|---------|
-| JDK | 17 (Temurin 17.0.10+). `java -version` must show 17. NOT 21. |
-| Android SDK | cmd-line tools + platform-tools |
-| NDK | `21.4.7075529` (the fork's pinned version — install exactly this) |
-| CMake | `3.22.1` |
-| Python | 3.10+ (Chaquopy host side) |
+If you want to build locally (≥16 GB RAM Linux box), the scripts work the same:
 
-```bash
-# JDK 17
-curl -sLO https://github.com/adoptium/temurin17-binaries/releases/download/jdk-17.0.10%2B7/OpenJDK17U-jdk_x64_linux_hotspot_17.0.10_7.tar.gz
-tar xzf OpenJDK17U-jdk_x64_linux_hotspot_17.0.10_7.tar.gz -C ~/jdk
-export JAVA_HOME=~/jdk/jdk-17.0.10+7
-export PATH="$JAVA_HOME/bin:$PATH"
-
-# Android SDK
-mkdir -p ~/android-sdk/cmdline-tools && cd ~/android-sdk/cmdline-tools
-curl -sLO https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
-unzip -q commandlinetools-linux-11076708_latest.zip && mv cmdline-tools latest
-export ANDROID_HOME=~/android-sdk
-export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
-yes | sdkmanager --licenses
-sdkmanager "platform-tools" "platforms;android-33" "ndk;21.4.7075529" "cmake;3.22.1"
-```
-
-### B.1 Build
 ```bash
 cd telegram-buildkit
 bash scripts/00-gen-keystore.sh
-bash scripts/10-clone-base.sh ../extera-src
+bash scripts/10-clone-base.sh ../extera-src         # clones NagramX @ live dev tip
 bash scripts/15-install-keystore.sh ../extera-src
-bash scripts/30-build-arm64-release.sh ../extera-src   # smoke, ~6 min locally
-bash scripts/31-build-afat-release.sh ../extera-src    # milestone APK
-bash scripts/40-install-adb.sh ../extera-src           # adb install
+# Create API_KEYS.local with TELEGRAM_APP_ID/HASH, then:
+cp API_KEYS API_KEYS.local; $EDITOR API_KEYS.local
+bash scripts/20-apply-api-keys.sh ../extera-src
+bash scripts/30-build-arm64-release.sh ../extera-src # arm64-v8a, ~20-40 min
 ```
 
 ---
 
-## On-device verification (do this yourself — I cannot)
+## On-device verification (you do this — I cannot)
 
-1. Open the app. Launcher label/icon must be AyuGram (NOT official Telegram) —
-   installs side-by-side with the official client.
+1. Open the app. Launcher label/icon = NagramX (NOT official Telegram) —
+   installs side-by-side. Package: `nu.gpu.nagram` / `nu.gpu.nagramx`.
 2. Log in with **your own** account.
-3. Settings → **AyuGram** → enable **Python Plugins Engine** (Chaquopy). Confirm Python 3.11 visible.
+3. Confirm AyuGram-inherited features are present (ghost mode, anti-delete,
+   local premium) — NagramX merges these already.
 4. Send + receive a test message.
 5. No crash, no "bad request" loop, no SMS-code storms.
+
+> **Note on Chaquopy/Python plugin engine:** NagramX does NOT ship the Chaquopy
+> engine (no public repo does — the current exteraGram's engine is closed-source,
+> APK-only via `@exterareleases`). P3 AI-via-plugin will need a separate
+> "STEP 0.5: port Chaquopy" task before P3. **Deferred — do not act on this now.**
 
 ---
 
 ## Checkpoint — report back
 
 Fill in `CHECKPOINT_STEP0.md`. I will not start P1 until you confirm:
-- [ ] Arm64 release APK built (CI or local)
+- [ ] arm64-v8a release APK built (CI)
 - [ ] `apksigner verify --verbose` shows v1/v2/v3 true
 - [ ] Installed on Android 14
 - [ ] Logged in with your account
-- [ ] Plugin engine enabled, Python 3.11 visible
-- [ ] Base commit SHA recorded (`7013145…`)
+- [ ] AyuGram-inherited features present (ghost mode, anti-delete, local premium)
+- [ ] Resolved NagramX SHA recorded
 
-Then we begin **P1 — Unique Fork**.
+Then we begin **P1 — Unique Fork** (the unique differentiators on top of the
+inherited AyuGram/exteraGram/Cherrygram features NagramX already has).

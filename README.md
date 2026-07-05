@@ -1,15 +1,16 @@
 # tg-fork-buildkit
 
 Companion repo for building a personal, privacy-first Telegram client fork on top
-of **AyuGram4A** (= exteraGram + Chaquopy Python Plugins Engine).
+of **NagramX** (TG 12.8.1, GPL-3.0; merges AyuGram + exteraGram + Cherrygram
+features: ghost mode, anti-delete/anti-recall, local premium).
 
 > ## Verification status (READ THIS)
 >
-> Nothing here has been compiled by the author yet. STEP 0 is delivered as a
-> **CI cookbook + patch scaffolding**. Builds run on GitHub Actions
-> (`ubuntu-latest`: 4 core / 16 GB / 14 GB) — the authoring sandbox physically
-> cannot host a native Android build (4 GB RAM, no NDK, JDK 21 not 17). This
-> was measured, not assumed.
+> Nothing here has been compiled yet. STEP 0 buildkit is ready locally but
+> **NOT pushed** — NagramX requires your own `TELEGRAM_APP_ID`/`TELEGRAM_APP_HASH`
+> (no safe built-in pair). Builds run on GitHub Actions (`ubuntu-latest`).
+> The authoring sandbox physically cannot host a native Android build
+> (4 GB RAM, no NDK). This was measured, not assumed.
 >
 > Per the ground rules: a feature is "done" only after it compiles and you
 > confirm install + login on device. Everything is `[UNVERIFIED]` until then.
@@ -19,17 +20,17 @@ of **AyuGram4A** (= exteraGram + Chaquopy Python Plugins Engine).
 ```
 telegram-buildkit/
 ├── README.md
-├── STEP0_BASELINE.md          ← THE cookbook (start here)
+├── STEP0_BASELINE.md          ← THE cookbook (start here) — has the API-key blocker
 ├── CHECKPOINT_STEP0.md        ← report-back template
 ├── API_KEYS · keystore.properties.example · fork.meta
-├── .github/workflows/build.yml ← CI (PRIMARY build path)
+├── .github/workflows/build.yml ← CI (PRIMARY build path; live-reads toolchain)
 ├── scripts/
-│   ├── 00-gen-keystore.sh         ← local + CI keystore gen (interactive / env)
-│   ├── 10-clone-base.sh           ← clones AyuGram4A at fork.meta pin
-│   ├── 15-install-keystore.sh     ← drops keystore + local.properties (NO source patch)
-│   ├── 20-apply-api-keys.sh       ← swap APP_ID/APP_HASH (later)
-│   ├── 30-build-arm64-release.sh  ← local smoke build
-│   ├── 31-build-afat-release.sh   ← local milestone build
+│   ├── 00-gen-keystore.sh         ← local + CI keystore gen
+│   ├── 10-clone-base.sh           ← clones NagramX @ live dev tip (no hardcoded SHA)
+│   ├── 15-install-keystore.sh     ← drops keystore + signing props (NO source patch)
+│   ├── 20-apply-api-keys.sh       ← writes TELEGRAM_APP_ID/HASH to local.properties
+│   ├── 30-build-arm64-release.sh  ← NATIVE_TARGET=arm64-v8a assembleRelease
+│   ├── 31-build-afat-release.sh   ← all-ABIs assembleRelease
 │   └── 40-install-adb.sh          ← adb install
 ├── patches/  step0 p1 p2 p3 (stubs) + README (L0–L6 layering)
 └── docs/     PLAN.md · ARCHITECTURE.md
@@ -38,33 +39,39 @@ telegram-buildkit/
 ## Fork pin (`fork.meta`)
 
 ```
-FORK_URL=https://github.com/AyuGram/AyuGram4A.git
-FORK_BRANCH=rewrite
-FORK_SHA=7013145676d36d82ee13c02a89f72097b7490dcd
+FORK_URL=https://github.com/risin42/NagramX.git
+FORK_BRANCH=dev    # LIVE tip — not pinned to a SHA; CI records the resolved SHA
 ```
-Toolchain at that SHA: AGP 7.4.2 / Gradle 7.5.1 / compileSdk 33 / NDK 21.4.7075529 / JDK 17.
 
-> ⚠️ AyuGram4A `pushed_at = 2023-09-11` on GitHub. Pin is older than the
-> "12.8.1+" baseline mentioned in the plan. We build as-is for STEP 0 and
-> rebase forward if needed. Flagged, not hidden.
+Toolchain is NOT hardcoded — CI parses AGP/compileSdk/ndkVersion/JDK/Gradle from
+the freshly cloned tree and installs exactly those. Robust to upstream bumps.
 
-## Quickstart (STEP 0, CI path)
+## ⛔ STEP 0 blocker: API keys required
 
-1. Push this repo to `https://github.com/halllonns93721/MyForkTelegram.git`.
-2. (Optional, recommended) Set repo secrets `TG_KS_BASE64` / `TG_KS_PASS` /
-   `TG_KEY_PASS` / `TG_KS_ALIAS` for stable signing.
-3. Push tag `step0-arm64-1` → CI builds + publishes a signed Arm64 release APK
-   as a GitHub Release.
-4. Download APK, install on Android 14, log in with your account, enable the
-   AyuGram Python Plugins Engine.
-5. Fill `CHECKPOINT_STEP0.md`, send back.
+NagramX has no safe built-in `api_id`/`api_hash` (the fallback id=6 is
+Telegram's public sample id — ToS-violating). You must provide your own:
 
-See `STEP0_BASELINE.md` for the full cookbook (CI + local paths).
+1. Get them from https://my.telegram.org/auth → API Development Tools
+2. Set as repo secrets in https://github.com/halllonns93721/MyForkTelegram/settings/secrets/actions:
+   - `TELEGRAM_APP_ID` = your numeric api_id
+   - `TELEGRAM_APP_HASH` = your api_hash string
+3. (Optional, for stable signing) Set `TG_KS_BASE64` / `TG_KS_PASS` / `TG_KS_ALIAS` / `TG_KEY_PASS`. See `STEP0_BASELINE.md`.
+4. Tell me "secrets set" — I push + trigger CI.
+
+See `STEP0_BASELINE.md` for the full cookbook.
 
 ## Ground rules honored
 
 - Privacy-first: no telemetry/analytics; no private data to any third-party cloud.
-- GPLv2: no proprietary components.
+- License: NagramX is GPL-3.0 (your plan said GPLv2; NagramX is the closest
+  actively-maintained open base with the features you want. If GPLv2 is a hard
+  requirement, we'd have to drop to Cherrygram (GPL-2.0, TG 12.5.1) — say so).
 - Deep features (ghost mode, deleted history, decoy, tunnel) = native patches.
 - Every feature modular and independently toggleable.
 - Never report done unless compiled; flag anything unverified.
+
+## Note on Chaquopy / Python plugin engine (deferred)
+
+NagramX does NOT ship Chaquopy. No public repo does — the current exteraGram's
+engine is closed-source (APK-only via `@exterareleases`). P3 AI-via-plugin will
+need a separate "STEP 0.5: port Chaquopy" task. **Deferred — do not act now.**

@@ -2,32 +2,31 @@
 
 Fill in and send back. Do not start P1 until all boxes are checked.
 
-## Build path used
+## Build path
 - [ ] CI (GitHub Actions) — run URL: ____
-- [ ] Local build — machine: ____
-
-## Build environment
-- JDK (`java -version`): ____
-- NDK version (must be `21.4.7075529`): ____
-- CMake version: ____
-- Runner RAM/cores (CI = 16GB/4core; local = ____): ____
 
 ## Base fork
-- Repo URL: https://github.com/AyuGram/AyuGram4A.git
-- Pinned SHA: 7013145676d36d82ee13c02a89f72097b7490dcd
-- Branch: rewrite
-- `git describe --tags` (if local): ____
-- **Resulting Telegram app version** (shown in Settings → About): ____  ← flag if much older than 12.8.1
+- Repo: https://github.com/risin42/NagramX
+- Branch: dev (live tip — not pinned)
+- Resolved SHA: ____
+- Resolved date: ____
+- Commit subject: ____
+
+## Toolchain (live-read by CI)
+- TG version: ____  (expected ~12.8.1)
+- AGP: ____  Gradle: ____
+- compileSdk: ____  buildTools: ____  NDK: ____
+- minSdk: ____  targetSdk: ____  JDK: ____
 
 ## API keys
-- [ ] STEP 0 used the fork's built-in APP_ID/APP_HASH (no swap)
+- [ ] Used my own TELEGRAM_APP_ID / TELEGRAM_APP_HASH (repo secrets)
+- [ ] Did NOT use placeholder id 6 / 4
 
-## Builds
-- [ ] `assembleArm64Release` succeeded
+## Build
+- [ ] `TMessagesProj:assembleRelease` (NATIVE_TARGET=arm64-v8a) succeeded
   - Time: ____
   - Output APK path: ____
   - APK size: ____
-- [ ] (If run) `assembleAfatRelease` succeeded — time: ____
 
 ## Signing
 - [ ] `apksigner verify --verbose <apk>` prints v1/v2/v3 = true
@@ -36,11 +35,14 @@ Fill in and send back. Do not start P1 until all boxes are checked.
 
 ## On-device (Android 14)
 - Device model / ABI: ____
-- [ ] App installs (package name is NOT `org.telegram.messenger`)
+- [ ] App installs (package `nu.gpu.nagram` / `nu.gpu.nagramx` — NOT `org.telegram.messenger`)
 - [ ] App launches, no immediate crash
 - [ ] Logged in with own account
 - [ ] Send + receive a test message works
-- [ ] Python Plugins Engine (Chaquopy) enabled; Python 3.11 visible
+- [ ] AyuGram-inherited features present:
+  - [ ] Ghost mode
+  - [ ] Anti-delete / anti-recall
+  - [ ] Local premium (cosmetic)
 
 ## Known issues / warnings from lint or build
 - ____

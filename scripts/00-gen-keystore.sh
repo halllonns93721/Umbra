@@ -3,9 +3,9 @@
 # - Interactive locally (prompts for passwords).
 # - Non-interactive in CI (reads TG_KS_PASS / TG_KEY_PASS / TG_KS_ALIAS env).
 # Produces:
-#   <KEYSTORE_DIR>/tgfork.jks            (the keystore)
-#   keystore.properties                  (paths + creds, gitignored, chmod 600)
-#   local.properties.fragment            (SIGNING_KEY_* lines to merge into fork's local.properties)
+#   <KEYSTORE_DIR>/tgfork.jks                  (the keystore)
+#   keystore.properties                        (paths + creds, gitignored, chmod 600)
+#   local.properties.fragment                  (KEYSTORE_PASS/ALIAS_NAME/ALIAS_PASS for NagramX)
 set -euo pipefail
 
 KEYSTORE_DIR="${TG_KEYSTORE_DIR:-$HOME/.android/tg-fork-keystore}"
@@ -16,12 +16,22 @@ cd "$(dirname "$0")/.."
 
 if [[ -f "$KEYSTORE" && -f keystore.properties && "${TG_KS_REUSE:-0}" == "1" ]]; then
   echo "Reusing existing keystore: $KEYSTORE"
+  # Still (re)write the fragment so downstream install step has current creds.
+  if [[ -f keystore.properties ]]; then
+    declare -A KP
+    while IFS='=' read -r k v; do [[ -z "$k" || "$k" =~ ^# ]] && continue; KP["$k"]="$v"; done < keystore.properties
+    cat > local.properties.fragment <<EOF
+KEYSTORE_PASS=${KP[storePassword]}
+ALIAS_NAME=${KP[keyAlias]}
+ALIAS_PASS=${KP[keyPassword]}
+EOF
+    chmod 600 local.properties.fragment
+  fi
   exit 0
 fi
 
 # --- Credentials ---
 if [[ -n "${TG_KS_PASS:-}" ]]; then
-  # CI / non-interactive mode
   KS_PASS="$TG_KS_PASS"
   KEY_PASS="${TG_KEY_PASS:-$KS_PASS}"
   ALIAS="${TG_KS_ALIAS:-tgfork}"
@@ -37,7 +47,7 @@ else
   read -p "Common Name (CN) [tgfork]: " CN; CN="${CN:-tgfork}"
 fi
 
-command -v keytool >/dev/null || { echo "keytool not found — install JDK 17 first."; exit 1; }
+command -v keytool >/dev/null || { echo "keytool not found — install JDK 21 first."; exit 1; }
 
 keytool -genkeypair -v \
   -keystore "$KEYSTORE" -storetype PKCS12 \
@@ -53,17 +63,17 @@ keyPassword=$KEY_PASS
 EOF
 chmod 600 keystore.properties
 
-# Fragment consumed by 16-write-local-properties.sh
+# Fragment consumed by 15-install-keystore.sh — NagramX property names.
 cat > local.properties.fragment <<EOF
-SIGNING_KEY_STORE_PASSWORD=$KS_PASS
-SIGNING_KEY_ALIAS=$ALIAS
-SIGNING_KEY_PASSWORD=$KEY_PASS
+KEYSTORE_PASS=$KS_PASS
+ALIAS_NAME=$ALIAS
+ALIAS_PASS=$KEY_PASS
 EOF
 chmod 600 local.properties.fragment
 
 echo
 echo "Keystore:   $KEYSTORE"
 echo "Properties: $(pwd)/keystore.properties (chmod 600)"
-echo "Fragment:   $(pwd)/local.properties.fragment (for fork's local.properties)"
+echo "Fragment:   $(pwd)/local.properties.fragment (NagramX signing keys)"
 echo
 echo "Keep the keystore safe. Losing it means you cannot update the installed app."

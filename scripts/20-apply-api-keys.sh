@@ -1,32 +1,34 @@
 #!/usr/bin/env bash
-# Swap APP_ID / APP_HASH in the fork to your own keys.
-# STEP 0 does NOT use this (uses fork built-in keys). Use after you obtain keys
-# from https://my.telegram.org.
+# Write TELEGRAM_APP_ID / TELEGRAM_APP_HASH into the fork's local.properties.
+# NagramX reads these from local.properties (or env); NO source patching needed.
+#
+# STEP 0 REQUIRES the user's own keys (NagramX has no safe built-in pair — the
+# build.gradle fallback appId=6 is Telegram's public sample id, ToS-violating).
+# Do NOT run this with placeholder values.
 set -euo pipefail
 
 SRC="${1:-../extera-src}"
 SCRIPT_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 KEYS_FILE="${TG_API_KEYS_FILE:-$SCRIPT_DIR/API_KEYS.local}"
-[[ -f "$KEYS_FILE" ]] || { echo "Missing: $KEYS_FILE (copy API_KEYS -> API_KEYS.local, fill values)"; exit 1; }
+[[ -f "$KEYS_FILE" ]] || { echo "Missing: $KEYS_FILE (copy API_KEYS -> API_KEYS.local, fill TELEGRAM_APP_ID/HASH)"; exit 1; }
 
 # shellcheck disable=SC1090
 set -a; . "$KEYS_FILE"; set +a
-[[ -n "${APP_ID:-}" && "${APP_ID}" != "FORK_BUILTIN" ]] || { echo "APP_ID not set in $KEYS_FILE"; exit 1; }
-[[ -n "${APP_HASH:-}" && "${APP_HASH}" != "FORK_BUILTIN" ]] || { echo "APP_HASH not set in $KEYS_FILE"; exit 1; }
+[[ -n "${TELEGRAM_APP_ID:-}" ]] || { echo "TELEGRAM_APP_ID not set in $KEYS_FILE"; exit 1; }
+[[ -n "${TELEGRAM_APP_HASH:-}" ]] || { echo "TELEGRAM_APP_HASH not set in $KEYS_FILE"; exit 1; }
+# Refuse obvious placeholders.
+if [[ "${TELEGRAM_APP_ID}" == "6" || "${TELEGRAM_APP_ID}" == "4" || "${TELEGRAM_APP_ID}" == "FORK_BUILTIN" ]]; then
+  echo "REFUSING placeholder TELEGRAM_APP_ID='${TELEGRAM_APP_ID}'. Provide your own from https://my.telegram.org"; exit 1
+fi
 
-BV="$SRC/TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java"
-[[ -f "$BV" ]] || { echo "Not found: $BV"; exit 1; }
+LP="$SRC/local.properties"
+touch "$LP"; chmod 600 "$LP"
+grep -vE '^(TELEGRAM_APP_ID|TELEGRAM_APP_HASH)=' "$LP" > "$LP.tmp" || true
+mv "$LP.tmp" "$LP"
+{
+  echo "TELEGRAM_APP_ID=$TELEGRAM_APP_ID"
+  echo "TELEGRAM_APP_HASH=$TELEGRAM_APP_HASH"
+} >> "$LP"
 
-cp "$BV" "$BV.bak.tgfork"
-python3 - "$BV" "$APP_ID" "$APP_HASH" <<'PY'
-import sys, re
-path, app_id, app_hash = sys.argv[1], sys.argv[2], sys.argv[3]
-s = open(path).read()
-s = re.sub(r'(public\s+static\s+int\s+APP_ID\s*=\s*)\d+\s*;', r'\g<1>%s;' % app_id, s)
-s = re.sub(r'(public\s+static\s+String\s+APP_HASH\s*=\s*)"[^"]*"\s*;', r'\g<1>"%s";' % app_hash, s)
-open(path, "w").write(s)
-print("Patched APP_ID/APP_HASH in", path)
-PY
-
-echo "Backup: $BV.bak.tgfork"
-echo "Rebuild now: bash scripts/31-build-afat-release.sh $SRC"
+echo "Wrote TELEGRAM_APP_ID/HASH into $LP"
+echo "Rebuild: bash scripts/30-build-arm64-release.sh $SRC"
