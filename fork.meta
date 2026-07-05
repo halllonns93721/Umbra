@@ -1,0 +1,17 @@
+# Fork pin — single source of truth for which base commit we build against.
+# CI ( .github/workflows/build.yml ) and scripts/10-clone-base.sh both read this.
+# Bump the SHA here when you want to rebase to a newer upstream commit.
+
+FORK_URL=https://github.com/AyuGram/AyuGram4A.git
+FORK_BRANCH=rewrite
+FORK_SHA=7013145676d36d82ee13c02a89f72097b7490dcd
+
+# Observed fork toolchain (for reference; CI installs these):
+#   AGP 7.4.2 / Gradle 7.5.1 / compileSdk 33 / targetSdk 33 / minSdk 21
+#   ndkVersion "21.4.7075529"  (NDK r21e)
+#   Java sourceCompatibility VERSION_11  (builds on JDK 17)
+#
+# WARNING: GitHub reports AyuGram4A repo pushed_at = 2023-09-11. This pin is
+# old. If the resulting TG version is too far behind the "12.8.1+" baseline you
+# mentioned, we fork AyuGram4A into your account and rebase onto a newer
+# exteraGram main. Flagged, not hidden.

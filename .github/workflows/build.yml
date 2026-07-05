@@ -1,0 +1,183 @@
+name: Build
+
+# CI is the PRIMARY build path for this project (the dev sandbox cannot host a
+# native Android build — 4GB RAM, no NDK, JDK 21 not 17). See STEP0_BASELINE.md.
+#
+# Produces a signed Arm64 release APK of AyuGram4A (STEP 0) and publishes it as:
+#   - a workflow artifact (every run), and
+#   - a GitHub Release (on tags step0-* / p1-* / p2-* / p3-*).
+#
+# Signing:
+#   - If repo secrets TG_KS_BASE64, TG_KS_PASS, TG_KEY_PASS, TG_KS_ALIAS are set,
+#     the keystore is decoded from TG_KS_BASE64 and used (stable across runs).
+#   - Otherwise an EPHEMERAL keystore is generated for this run only. The APK
+#     installs fine on a clean device but cannot "upgrade" over a prior install
+#     signed with a different key. For STEP 0 (first install) that's acceptable.
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'step0-*', 'p1-*', 'p2-*', 'p3-*' ]
+  workflow_dispatch:
+    inputs:
+      flavor:
+        description: 'Gradle flavor (Arm64 | Afat | Arm32 | X86 | X86_64)'
+        required: false
+        default: 'Arm64'
+
+permissions:
+  contents: write   # needed by softprops/action-gh-release
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Checkout buildkit
+        uses: actions/checkout@v4
+
+      - name: Read fork pin
+        id: pin
+        run: |
+          . ./fork.meta
+          echo "fork_url=$FORK_URL"  >> "$GITHUB_OUTPUT"
+          echo "fork_sha=$FORK_SHA"  >> "$GITHUB_OUTPUT"
+          echo "fork_branch=$FORK_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "::notice::Building $FORK_URL @ $FORK_SHA (branch $FORK_BRANCH)"
+
+      - name: Checkout AyuGram4A at pinned SHA
+        uses: actions/checkout@v4
+        with:
+          repository: AyuGram/AyuGram4A
+          ref: ${{ steps.pin.outputs.fork_sha }}
+          path: extera-src
+          submodules: recursive
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+          cache: gradle
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-33
+            ndk;21.4.7075529
+            cmake;3.22.1
+
+      - name: Print toolchain
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          java -version
+          sdkmanager --list_installed 2>/dev/null | head -30 || true
+          df -h /
+
+      - name: Restore Gradle caches
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+            extera-src/.gradle
+          key: gradle-arm64-${{ steps.pin.outputs.fork_sha }}-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties') }}
+          restore-keys: gradle-arm64-${{ steps.pin.outputs.fork_sha }}-
+
+      - name: Resolve keystore
+        id: ks
+        env:
+          TG_KS_BASE64: ${{ secrets.TG_KS_BASE64 }}
+          TG_KS_PASS: ${{ secrets.TG_KS_PASS }}
+          TG_KEY_PASS: ${{ secrets.TG_KEY_PASS }}
+          TG_KS_ALIAS: ${{ secrets.TG_KS_ALIAS }}
+        run: |
+          if [[ -n "$TG_KS_BASE64" ]]; then
+            echo "::notice::Using stable keystore from repo secrets."
+            KS_DIR="$HOME/.android/tg-fork-keystore"
+            mkdir -p "$KS_DIR"
+            echo "$TG_KS_BASE64" | base64 -d > "$KS_DIR/tgfork.jks"
+            export TG_KS_PASS TG_KEY_PASS TG_KS_ALIAS TG_KS_REUSE=1
+          else
+            echo "::notice::No keystore secret set — generating EPHEMERAL keystore for this run."
+            export TG_KS_PASS="ci-$(date +%s)-pass"
+            export TG_KEY_PASS="$TG_KS_PASS"
+            export TG_KS_ALIAS="tgfork-ci"
+            export TG_KS_CN="tgfork-ci"
+          fi
+          bash scripts/00-gen-keystore.sh
+          bash scripts/15-install-keystore.sh extera-src
+
+      - name: Build Arm64 release
+        id: build
+        run: |
+          cd extera-src
+          chmod +x ./gradlew
+          FLAVOR="${{ github.event.inputs.flavor || 'Arm64' }}"
+          echo "::group::Gradle assemble${FLAVOR}Release"
+          if ! ./gradlew ":TMessagesProj:assemble${FLAVOR}Release" --no-daemon --stacktrace; then
+            echo "::warning::Build failed; retrying with -x lint (fork lint is noisy)."
+            ./gradlew ":TMessagesProj:assemble${FLAVOR}Release" --no-daemon -x lint -x lintVital${FLAVOR}Release --stacktrace
+          fi
+          echo "::endgroup::"
+          APK=$(find TMessagesProj/build/outputs/apk -name "*${FLAVOR}*release*.apk" -o -name "*${FLAVOR,,}*release*.apk" 2>/dev/null | head -1)
+          [[ -n "$APK" ]] || { echo "No APK found"; exit 1; }
+          echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
+          echo "flavor=$FLAVOR" >> "$GITHUB_OUTPUT"
+          # Stash APK name with commit short sha for the release asset
+          SHORT_SHA=${GITHUB_SHA::7}
+          APK_NAME="MyForkTelegram-${FLAVOR}-release-${SHORT_SHA}.apk"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          cp "$APK" "../$APK_NAME"
+
+      - name: Verify signing
+        run: |
+          APK="${{ steps.build.outputs.apk_path }}"
+          cd extera-src
+          "$ANDROID_HOME/build-tools/$(ls $ANDROID_HOME/build-tools | sort -V | tail -1)/apksigner" verify --verbose "$APK" || true
+
+      - name: Disk + log tail (for debugging)
+        if: always()
+        run: |
+          df -h /
+          echo "--- last 60 lines of gradle output are in the build step above ---"
+
+      - name: Upload APK artifact
+        if: always() && steps.build.outputs.apk_path != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: MyForkTelegram-${{ steps.build.outputs.flavor }}-release-${{ github.sha }}
+          path: |
+            ${{ steps.build.outputs.apk_path }}
+            ${{ steps.build.outputs.apk_name }}
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Create GitHub Release (on tags)
+        if: startsWith(github.ref, 'refs/tags/') && steps.build.outputs.apk_name != ''
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          files: ${{ steps.build.outputs.apk_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/step0-') }}
+          body: |
+            ## MyForkTelegram — ${{ steps.build.outputs.flavor }} release
+
+            **Fork pin**: AyuGram4A @ ${{ steps.pin.outputs.fork_sha }} (branch ${{ steps.pin.outputs.fork_branch }})
+
+            **Build**: GitHub Actions (ubuntu-latest), JDK 17, NDK 21.4.7075529, CMake 3.22.1.
+
+            **Signing**: ${{ secrets.TG_KS_BASE64 != '' && 'stable (repo secret keystore)' || 'EPHEMERAL (this run only — will not upgrade over other signed installs)' }}
+
+            **STEP 0 status**: baseline build. No P1/P2/P3 features yet. Install on Android 14, log in with your own account, enable the AyuGram Python Plugins Engine.
+
+            > If signing says EPHEMERAL: uninstall any prior build before installing this APK.

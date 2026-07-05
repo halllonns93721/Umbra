@@ -5,60 +5,66 @@ of **AyuGram4A** (= exteraGram + Chaquopy Python Plugins Engine).
 
 > ## Verification status (READ THIS)
 >
-> **Nothing in this repository has been compiled by the author.** This is a
-> build *cookbook* + patch set + server/plugin scaffolding. You run the actual
-> `./gradlew assembleAfatRelease` on **your** build machine and install the APK
-> on **your** Android 14 device. Every file that has not been compile-verified
-> is tagged `[UNVERIFIED]` where relevant.
+> Nothing here has been compiled by the author yet. STEP 0 is delivered as a
+> **CI cookbook + patch scaffolding**. Builds run on GitHub Actions
+> (`ubuntu-latest`: 4 core / 16 GB / 14 GB) — the authoring sandbox physically
+> cannot host a native Android build (4 GB RAM, no NDK, JDK 21 not 17). This
+> was measured, not assumed.
 >
-> Per the project ground rules: a feature is "done" only after it compiles and
-> you confirm install + login on device.
+> Per the ground rules: a feature is "done" only after it compiles and you
+> confirm install + login on device. Everything is `[UNVERIFIED]` until then.
 
-## What this repo contains
+## Repo layout
 
 ```
 telegram-buildkit/
-├── README.md                  ← you are here
-├── STEP0_BASELINE.md          ← THE cookbook for STEP 0 (start here)
-├── CHECKPOINT_STEP0.md        ← what to verify + report back at the checkpoint
-├── API_KEYS                   ← template; real values gitignored
-├── keystore.properties.example
-├── .gitignore
-├── build/
-│   └── signing.gradle         ← minimal signing config, apply-from'd into fork [UNVERIFIED]
+├── README.md
+├── STEP0_BASELINE.md          ← THE cookbook (start here)
+├── CHECKPOINT_STEP0.md        ← report-back template
+├── API_KEYS · keystore.properties.example · fork.meta
+├── .github/workflows/build.yml ← CI (PRIMARY build path)
 ├── scripts/
-│   ├── 00-gen-keystore.sh
-│   ├── 10-clone-base.sh
-│   ├── 15-apply-signing-patch.sh
-│   ├── 20-apply-api-keys.sh   ← use LATER when you get your own keys
-│   ├── 30-build-arm64-release.sh   ← fast smoke build
-│   ├── 31-build-afat-release.sh    ← milestone APK (your exact command)
-│   └── 40-install-adb.sh
-├── patches/
-│   ├── README.md              ← patch naming + layer order
-│   ├── step0/                 ← STEP 0 patches (signing only)
-│   └── p1/ p2/ p3/            ← future milestones (stubs)
-└── docs/
-    ├── PLAN.md                ← confirmed milestone plan + corrections
-    └── ARCHITECTURE.md        ← patch layering, P2 tunnel design, P3 AI design
+│   ├── 00-gen-keystore.sh         ← local + CI keystore gen (interactive / env)
+│   ├── 10-clone-base.sh           ← clones AyuGram4A at fork.meta pin
+│   ├── 15-install-keystore.sh     ← drops keystore + local.properties (NO source patch)
+│   ├── 20-apply-api-keys.sh       ← swap APP_ID/APP_HASH (later)
+│   ├── 30-build-arm64-release.sh  ← local smoke build
+│   ├── 31-build-afat-release.sh   ← local milestone build
+│   └── 40-install-adb.sh          ← adb install
+├── patches/  step0 p1 p2 p3 (stubs) + README (L0–L6 layering)
+└── docs/     PLAN.md · ARCHITECTURE.md
 ```
 
-## Quickstart (STEP 0 only)
+## Fork pin (`fork.meta`)
 
-1. Read `STEP0_BASELINE.md` end to end.
-2. `scripts/00-gen-keystore.sh`
-3. `scripts/10-clone-base.sh ../extera-src`
-4. `scripts/15-apply-signing-patch.sh ../extera-src`
-5. `scripts/30-build-arm64-release.sh ../extera-src`  (smoke test, ~6 min)
-6. `scripts/31-build-afat-release.sh ../extera-src`   (milestone APK)
-7. `scripts/40-install-adb.sh ../extera-src`           (install on device)
-8. Log in with your own account. Confirm plugin engine enabled.
-9. Fill in `CHECKPOINT_STEP0.md` and report back.
+```
+FORK_URL=https://github.com/AyuGram/AyuGram4A.git
+FORK_BRANCH=rewrite
+FORK_SHA=7013145676d36d82ee13c02a89f72097b7490dcd
+```
+Toolchain at that SHA: AGP 7.4.2 / Gradle 7.5.1 / compileSdk 33 / NDK 21.4.7075529 / JDK 17.
+
+> ⚠️ AyuGram4A `pushed_at = 2023-09-11` on GitHub. Pin is older than the
+> "12.8.1+" baseline mentioned in the plan. We build as-is for STEP 0 and
+> rebase forward if needed. Flagged, not hidden.
+
+## Quickstart (STEP 0, CI path)
+
+1. Push this repo to `https://github.com/halllonns93721/MyForkTelegram.git`.
+2. (Optional, recommended) Set repo secrets `TG_KS_BASE64` / `TG_KS_PASS` /
+   `TG_KEY_PASS` / `TG_KS_ALIAS` for stable signing.
+3. Push tag `step0-arm64-1` → CI builds + publishes a signed Arm64 release APK
+   as a GitHub Release.
+4. Download APK, install on Android 14, log in with your account, enable the
+   AyuGram Python Plugins Engine.
+5. Fill `CHECKPOINT_STEP0.md`, send back.
+
+See `STEP0_BASELINE.md` for the full cookbook (CI + local paths).
 
 ## Ground rules honored
 
 - Privacy-first: no telemetry/analytics; no private data to any third-party cloud.
 - GPLv2: no proprietary components.
-- Deep features (ghost mode, deleted history, decoy, tunnel) = native patches,
-  not Python plugins.
+- Deep features (ghost mode, deleted history, decoy, tunnel) = native patches.
 - Every feature modular and independently toggleable.
+- Never report done unless compiled; flag anything unverified.

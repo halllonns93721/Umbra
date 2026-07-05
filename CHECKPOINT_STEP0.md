@@ -2,36 +2,41 @@
 
 Fill in and send back. Do not start P1 until all boxes are checked.
 
+## Build path used
+- [ ] CI (GitHub Actions) — run URL: ____
+- [ ] Local build — machine: ____
+
 ## Build environment
-- Build machine OS / RAM: ____
 - JDK (`java -version`): ____
-- Android NDK version installed (must match fork's `ndkVersion`): ____
+- NDK version (must be `21.4.7075529`): ____
 - CMake version: ____
+- Runner RAM/cores (CI = 16GB/4core; local = ____): ____
 
 ## Base fork
-- Repo URL used: ____
-- HEAD commit SHA: ____
-- `git describe --tags`: ____
+- Repo URL: https://github.com/AyuGram/AyuGram4A.git
+- Pinned SHA: 7013145676d36d82ee13c02a89f72097b7490dcd
+- Branch: rewrite
+- `git describe --tags` (if local): ____
+- **Resulting Telegram app version** (shown in Settings → About): ____  ← flag if much older than 12.8.1
 
 ## API keys
 - [ ] STEP 0 used the fork's built-in APP_ID/APP_HASH (no swap)
-- Location confirmed: `TMessagesProj/src/main/java/org/telegram/messenger/BuildVars.java` lines: ____
 
 ## Builds
-- [ ] `assembleArm64Release` succeeded (smoke)
-  - Time: ____
-- [ ] `assembleAfatRelease` succeeded (milestone)
+- [ ] `assembleArm64Release` succeeded
   - Time: ____
   - Output APK path: ____
   - APK size: ____
+- [ ] (If run) `assembleAfatRelease` succeeded — time: ____
 
 ## Signing
-- [ ] `apksigner verify --verbose <apk>` prints `Verified using v1 scheme: true` / `v2: true` / `v3: true`
-- Keystore alias used: ____
+- [ ] `apksigner verify --verbose <apk>` prints v1/v2/v3 = true
+- Signing mode: [ ] stable (repo secret) / [ ] ephemeral (CI run-local)
+- Keystore alias: ____
 
 ## On-device (Android 14)
 - Device model / ABI: ____
-- [ ] App installs (package name is NOT `org.telegram.messenger` — side-by-side OK)
+- [ ] App installs (package name is NOT `org.telegram.messenger`)
 - [ ] App launches, no immediate crash
 - [ ] Logged in with own account
 - [ ] Send + receive a test message works
