@@ -1,0 +1,20 @@
+# Build artifacts & secrets
+/extera-src/
+*.apk
+*.aab
+*.apks
+*.keystore
+*.jks
+keystore.properties
+API_KEYS.local
+.env
+.env.*
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.idea/
+.vscode/
+*.swp
