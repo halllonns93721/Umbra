@@ -170,13 +170,42 @@ jobs:
         run: |
           # WSL2 runner OOMs under aggressive parallelism. Dial back to safe
           # values that keep the build fast without starving the host.
-          # (org.gradle.parallel / caching / configuration-cache / kotlin.incremental
-          #  are already set by NagramX and preserved here.)
+          # Keep: org.gradle.parallel, org.gradle.caching, kotlin.incremental
+          # (all already set by NagramX).
+          #
+          # FAILURE 1 fix — disable Gradle configuration cache. It is
+          # incompatible with AGP's :TMessagesProj:mergeReleaseNativeLibs
+          # (MergeNativeLibsTask) and crashes:
+          #   "Configuration cache state could not be cached: field `elements`"
+          # Remove any configuration-cache lines NagramX may have set.
+          sed -i '/^org\.gradle\.configuration-cache/d' gradle.properties
+          sed -i '/^org\.gradle\.configuration-cache\.problems/d' gradle.properties
+          # Also neutralize any --configuration-cache passed on the CLI (none in
+          # this workflow, but defensive: force-disable via property).
+          printf '%s\n' 'org.gradle.configuration-cache=false' >> gradle.properties
+
+          # JVM args + worker cap.
           sed -i '/^org\.gradle\.jvmargs=/d' gradle.properties
           sed -i '/^org\.gradle\.workers\.max=/d' gradle.properties
           printf '%s\n' \
             'org.gradle.jvmargs=-Xmx8g -XX:+UseParallelGC -Dfile.encoding=UTF-8' \
             'org.gradle.workers.max=8' >> gradle.properties
+
+          # FAILURE 3 fix — dependency-download resilience. The WSL2 runner
+          # reaches GitHub only through a VPN that occasionally resets large
+          # downloads from dl.google.com ("Connection reset"). Make Gradle
+          # auto-retry transient download failures with exponential backoff
+          # instead of failing the build.
+          sed -i '/^systemProp\.org\.gradle\.internal\.repository\.max\.retries/d' gradle.properties
+          sed -i '/^systemProp\.org\.gradle\.internal\.repository\.initial\.backoff/d' gradle.properties
+          sed -i '/^systemProp\.org\.gradle\.internal\.http\.connectionTimeout/d' gradle.properties
+          sed -i '/^systemProp\.org\.gradle\.internal\.http\.socketTimeout/d' gradle.properties
+          printf '%s\n' \
+            'systemProp.org.gradle.internal.repository.max.retries=10' \
+            'systemProp.org.gradle.internal.repository.initial.backoff=1000' \
+            'systemProp.org.gradle.internal.http.connectionTimeout=120000' \
+            'systemProp.org.gradle.internal.http.socketTimeout=120000' >> gradle.properties
+
           echo "--- gradle.properties (after tweak) ---"
           cat gradle.properties
 
@@ -341,9 +370,17 @@ jobs:
           echo "::notice::NATIVE_TARGET='${NATIVE_TARGET:-both (arm64-v8a + x86_64)}'"
           echo "::notice::CMAKE_BUILD_PARALLEL_LEVEL=$CMAKE_BUILD_PARALLEL_LEVEL  gradle --max-workers=8"
           chmod +x ./gradlew
-          if ! ./gradlew TMessagesProj:assembleRelease --no-daemon --max-workers=8 --stacktrace; then
-            echo "::warning::Build failed; retrying with -x lint."
-            ./gradlew TMessagesProj:assembleRelease --no-daemon --max-workers=8 -x lint -x lintVitalRelease --stacktrace
+          # FAILURE 2 fix — the old retry used `-x lintVitalRelease`, a task
+          # that does NOT exist in this project, so the retry crashed instantly.
+          # Now the retry is a plain re-run of the EXACT same primary command
+          # (same args, --no-daemon --max-workers=8 --stacktrace), no lint
+          # exclusions. This also helps with transient VPN download resets:
+          # the download-resilience props in gradle.properties handle retries
+          # within a single invocation, and this outer retry covers the rest.
+          GRADLE_CMD="TMessagesProj:assembleRelease --no-daemon --max-workers=8 --stacktrace"
+          if ! ./gradlew $GRADLE_CMD; then
+            echo "::warning::Primary build failed; retrying the exact same command."
+            ./gradlew $GRADLE_CMD
           fi
           APK=$(find TMessagesProj/build/outputs/apk -name '*arm64-v8a*release*.apk' 2>/dev/null | head -1)
           [[ -n "$APK" ]] || APK=$(find TMessagesProj/build/outputs/apk -name '*arm64-v8a*.apk' 2>/dev/null | head -1)
