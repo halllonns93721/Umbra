@@ -31,6 +31,11 @@ if not os.path.exists(intro):
 s = open(intro, encoding="utf-8").read()
 orig = s
 
+# 0. Ensure ImageView is imported
+if 'import android.widget.ImageView;' not in s:
+    s = s.replace('import android.view.Gravity;', 'import android.view.Gravity;\nimport android.widget.ImageView;', 1)
+    print("  Added import android.widget.ImageView")
+
 # 1. Remove the ImageSpan from titles[0] — replace with plain text title.
 #    Original: logoDrawable = ...getDrawable(R.drawable.telegram_logo)...; ssb.setSpan(new ImageSpan(logoDrawable), ...); titles[0] = ssb;
 #    We already replaced telegram_logo -> umbra_eclipse_logo in 18_intro_fix.py.
@@ -61,30 +66,29 @@ else:
         print("  Removed ImageSpan from titles[0] (was telegram_logo, now plain text)")
 
 # 2. Add a standalone centered eclipse ImageView on slide 1.
-#    Find: frameLayout2.addView(textureView, ...) and add our ImageView BEFORE it.
-#    The ImageView: 160dp square, fitCenter, transparent, centered.
-#    We need imports for ImageView + Gravity (likely already imported).
-eclipse_imageview_code = '''// Umbra: standalone centered eclipse logo (transparent, square, no box)
-        android.widget.ImageView umbraLogoView = new android.widget.ImageView(context);
-        umbraLogoView.setImageResource(R.drawable.umbra_eclipse_logo);
-        umbraLogoView.setScaleType(android.widget.ImageView.ScaleType.FIT_CENTER);
-        umbraLogoView.setBackgroundColor(android.graphics.Color.TRANSPARENT);
-        umbraLogoView.setAdjustViewBounds(true);
-        frameLayout2.addView(umbraLogoView, LayoutHelper.createFrame(160, 160, Gravity.CENTER));
-        // Hide the GL textureView (Telegram plane animation) — already INVISIBLE from 18_intro_fix.py
-
+#    Insert AFTER frameLayout2 is created (it's the container for textureView).
+#    Use fully-qualified types to avoid import issues. Use a generic var name.
+eclipse_imageview_code = '''
+        // Umbra: standalone centered eclipse logo (transparent, square, no box)
+        {
+            ImageView eclipseLogo = new ImageView(context);
+            eclipseLogo.setImageResource(R.drawable.umbra_eclipse_logo);
+            eclipseLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            eclipseLogo.setBackgroundColor(0); // transparent
+            eclipseLogo.setAdjustViewBounds(true);
+            frameLayout2.addView(eclipseLogo, LayoutHelper.createFrame(160, 160, Gravity.CENTER));
+        }
 '''
 
-# Insert before textureView creation
-if 'umbraLogoView' not in s:
-    # Find the textureView = new TextureView line and insert before it
-    s = s.replace(
-        'textureView = new TextureView',
-        eclipse_imageview_code + 'textureView = new TextureView',
-        1
-    )
-    changed += 1
-    print("  Added standalone eclipse ImageView (160dp, fitCenter, transparent)")
+# Find "frameLayout2.addView(textureView" and insert our block BEFORE it
+if 'eclipseLogo' not in s:
+    insert_point = 'frameLayout2.addView(textureView'
+    if insert_point in s:
+        s = s.replace(insert_point, eclipse_imageview_code + '        ' + insert_point, 1)
+        changed += 1
+        print("  Added standalone eclipse ImageView (160dp, fitCenter, transparent)")
+    else:
+        print("  WARNING: could not find insertion point 'frameLayout2.addView(textureView'")
 
 # 3. Re-assert textureView INVISIBLE (from 18_intro_fix.py, in case of re-run)
 if 'textureView.setVisibility(View.INVISIBLE)' not in s:
