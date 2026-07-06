@@ -1,14 +1,18 @@
 #!/usr/bin/env bash
 # apply_all.sh — Apply all Umbra rebrand patches to a cloned NagramX tree.
+# STEP 0.8 (theme-1): adds default theme, icon switcher, name fix, download path,
+# login logo, real FCM, stable signing.
 # Usage: bash apply_all.sh <nagramx-src-root>
 set -euo pipefail
 
 SRC="${1:?usage: apply_all.sh <nagramx-src-root>}"
 PATCH_DIR="$(cd "$(dirname "$0")" && pwd)"
 ICONS="$PATCH_DIR/icons"
+BUILDKIT="$(cd "$PATCH_DIR/../.." && pwd)"
 
 echo "============================================"
 echo "  Applying Umbra rebrand patches to: $SRC"
+echo "  (STEP 0.8 — theme-1: full identity)"
 echo "============================================"
 
 echo
@@ -16,11 +20,11 @@ echo ">>> 01 — App name -> Umbra (all locales)"
 python3 "$PATCH_DIR/01_app_name.py" "$SRC"
 
 echo
-echo ">>> 02 — Package ID -> one.umbra.app + FCM json patch"
+echo ">>> 02 — Package ID -> one.umbra.app"
 python3 "$PATCH_DIR/02_package_id.py" "$SRC"
 
 echo
-echo ">>> 03 — Install icon assets"
+echo ">>> 03 — Install icon assets (6 icons + Corona Eclipse logo)"
 python3 "$PATCH_DIR/03_install_icons.py" "$SRC" "$ICONS"
 
 echo
@@ -36,25 +40,43 @@ echo ">>> 06 — About screen text"
 python3 "$PATCH_DIR/06_about.py" "$SRC"
 
 echo
+echo ">>> 07 — Default theme: Dark Blue + accent #7A5CFF + bg #0E0E12"
+python3 "$PATCH_DIR/07_default_theme.py" "$SRC"
+
+echo
+echo ">>> 08 — In-app icon switcher: +6 Umbra icons, default = UMBRA"
+python3 "$PATCH_DIR/08_icon_switcher.py" "$SRC"
+
+echo
+echo ">>> 09 — Fix ALL remaining 'Nagram X'/'Nagram' -> 'Umbra'"
+python3 "$PATCH_DIR/09_app_name_fix.py" "$SRC"
+
+echo
+echo ">>> 10 — Download path 'Nagram' -> 'Umbra'"
+python3 "$PATCH_DIR/10_download_path.py" "$SRC"
+
+echo
+echo ">>> 11 — Login logo -> Corona Eclipse"
+python3 "$PATCH_DIR/11_login_logo.py" "$SRC"
+
+echo
+echo ">>> 12 — FCM: install real Firebase google-services.json (project Umbra)"
+python3 "$PATCH_DIR/12_fcm.py" "$SRC" "$BUILDKIT"
+
+echo
 echo "============================================"
-echo "  Rebrand patches applied successfully."
+echo "  STEP 0.8 rebrand patches applied."
 echo "============================================"
 echo
-echo "Summary of what changed:"
-echo "  - App name: 'Nagram X' -> 'Umbra' (all 26 locales + strings_nax.xml)"
-echo "  - Package:  nu.gpu.nagram -> one.umbra.app (gradle.properties + google-services.json)"
-echo "  - Icons:    6 new icon sets (main + 5 alternates) at all densities + adaptive XMLs"
-echo "  - Manifest: default icon -> ic_launcher_umbra; 5 activity-alias alternates added"
-echo "  - Notification: neko_notification -> umbra_notification (white crescent glyph)"
-echo "  - About:    'Nagram X' -> 'Umbra' in display text (GPL attribution preserved)"
-echo
-echo "FCM status: BUILD-OK / PUSH-NONFUNCTIONAL. google-services.json patched to"
-echo "match the new package, but the Firebase project still belongs to NagramX."
-echo "App runs fine; Telegram falls back to its own push connection. For real FCM"
-echo "push, the user must provide their own Firebase project config."
-echo
-echo "NOT YET DONE (flagged for follow-up):"
-echo "  - Default accent color -> #7A5CFF (Theme.java accent system is complex;"
-echo "    user can pick manually in Settings for now)"
-echo "  - Login/intro screen logo (requires patching LogoView Java code)"
-echo "  - Dark background base -> #0E0E12 (theme system, needs deeper patch)"
+echo "What this build now does on FIRST LAUNCH (fresh install):"
+echo "  - App name = 'Umbra' everywhere (launcher, header, settings, about, channels)"
+echo "  - Package = one.umbra.app (side-by-side)"
+echo "  - Theme = Dark Blue (default night) with accent #7A5CFF + bg #0E0E12"
+echo "  - Launcher icon = Glassmorphism Eclipse (default)"
+echo "  - 5 Umbra alternates in Settings -> App Icon"
+echo "  - Notification icon = Umbra crescent glyph"
+echo "  - Splash/windowBackground = #0E0E12"
+echo "  - Login logo = Corona Eclipse"
+echo "  - Download dir = .../Umbra"
+echo "  - FCM = real Firebase project 'umbra-53ca2' (push works)"
+echo "  - GPL attribution to NagramX/Nagram preserved"

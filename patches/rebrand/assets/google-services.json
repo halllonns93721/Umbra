@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "517681470241",
+    "project_id": "umbra-53ca2",
+    "storage_bucket": "umbra-53ca2.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:517681470241:android:200714d821bbaa24e37c60",
+        "android_client_info": {
+          "package_name": "one.umbra.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBaoW6azZUYqWjspmoHGv66EYY1_7H77Ko"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

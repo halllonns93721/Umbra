@@ -190,23 +190,61 @@ jobs:
           TG_KEY_PASS: ${{ secrets.TG_KEY_PASS }}
         run: |
           if [[ -n "$TG_KS_BASE64" ]]; then
-            echo "::notice::Using stable keystore from repo secrets."
+            echo "::notice::Using STABLE keystore from repo secrets."
             KS_DIR="$HOME/.android/tg-fork-keystore"
             mkdir -p "$KS_DIR"
             echo "$TG_KS_BASE64" | base64 -d > "$KS_DIR/tgfork.jks"
             export TG_KS_PASS TG_KEY_PASS TG_KS_ALIAS TG_KS_REUSE=1
             MODE="stable"
           else
-            echo "::notice::No keystore secret set — generating EPHEMERAL keystore for this run."
-            export TG_KS_PASS="ci-$(date +%s)-pass"
+            echo "::notice::No keystore secret set — generating a NEW stable keystore for this build."
+            echo "::notice::The base64 + values will be printed in the next step so you can save them as repo secrets."
+            echo "::notice::This keystore will be used for THIS build. Save the secrets BEFORE the next build to keep upgrades working."
+            export TG_KS_PASS="umbra-$(date +%s)-stable"
             export TG_KEY_PASS="$TG_KS_PASS"
-            export TG_KS_ALIAS="tgfork-ci"
-            export TG_KS_CN="tgfork-ci"
-            MODE="ephemeral"
+            export TG_KS_ALIAS="umbra"
+            export TG_KS_CN="Umbra"
+            MODE="generated-stable"
           fi
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           bash scripts/00-gen-keystore.sh
           bash scripts/15-install-keystore.sh extera-src
+
+      - name: Print signing cert SHA-256 + keystore base64 (for stable signing)
+        if: steps.ks.outputs.mode != 'stable'
+        run: |
+          KS_FILE="$HOME/.android/tg-fork-keystore/tgfork.jks"
+          KS_PASS=$(grep '^storePassword=' keystore.properties | cut -d= -f2)
+          echo "============================================"
+          echo "  STABLE SIGNING — save these as repo secrets"
+          echo "============================================"
+          echo
+          echo "--- Signing certificate SHA-256 ---"
+          keytool -list -v -keystore "$KS_FILE" -storepass "$KS_PASS" -alias umbra 2>/dev/null | grep -iE 'SHA256|SHA1|Owner|Issuer' || \
+          keytool -list -v -keystore "$KS_FILE" -storepass "$KS_PASS" 2>/dev/null | grep -iE 'SHA256|SHA1|Owner|Issuer'
+          echo
+          echo "--- TG_KS_BASE64 (save as repo secret) ---"
+          base64 -w0 < "$KS_FILE"
+          echo
+          echo "--- TG_KS_PASS (save as repo secret) ---"
+          echo "$KS_PASS"
+          echo "--- TG_KS_ALIAS (save as repo secret) ---"
+          echo "umbra"
+          echo "--- TG_KEY_PASS (save as repo secret) ---"
+          echo "$KS_PASS"
+          echo
+          echo "Set these 4 secrets in: https://github.com/${{ github.repository }}/settings/secrets/actions"
+          echo "  TG_KS_BASE64, TG_KS_PASS, TG_KS_ALIAS, TG_KEY_PASS"
+          echo "============================================"
+          # Also write the cert SHA-256 to step summary (masked-safe: it's a public fingerprint)
+          CERT_SHA256=$(keytool -list -v -keystore "$KS_FILE" -storepass "$KS_PASS" -alias umbra 2>/dev/null | grep -i 'SHA256:' | head -1 | awk '{print $2}')
+          echo "## Signing certificate" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Mode: \`${{ steps.ks.outputs.mode }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SHA-256: \`$CERT_SHA256\`" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ steps.ks.outputs.mode }}" == "generated-stable" ]]; then
+            echo "- Save the 4 repo secrets (TG_KS_BASE64/PASS/ALIAS/KEY_PASS) from the build log before the next build." >> "$GITHUB_STEP_SUMMARY"
+          fi
 
       - name: Write API keys to local.properties
         env:
