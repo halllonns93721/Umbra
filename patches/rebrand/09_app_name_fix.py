@@ -7,10 +7,11 @@ is "Nagram X" (WITH space), so it was missed in chat-list header, settings
 title, notification channels, etc.
 
 This patch:
-  - Replaces "Nagram X" -> "Umbra" in ALL res/values*/strings*.xml
-  - Replaces "Nagram X" -> "Umbra" in NaConfig.kt (customTitle default)
-  - Replaces standalone "Nagram" -> "Umbra" in user-visible strings
-  - Replaces "NagramX" -> "Umbra" anywhere it remains
+  - In res/values*/strings*.xml: replaces the VALUE of strings (the text
+    between <string name="..."> and </string>), NOT the name= attribute.
+    The resource KEY (e.g. "Nagram") must stay so Java R.string.Nagram refs work.
+  - In NaConfig.kt: customTitle default "Nagram X" -> "Umbra"
+  - In Java/Kotlin: "Nagram X" inside string literals -> "Umbra"
   - PRESERVES GPL attribution: does NOT touch strings mentioning
     "license", "gpl", "open source", "credit", "based on", "fork",
     "github.com", "NagramX" in copyright/attribution contexts.
@@ -31,7 +32,7 @@ def is_attribution(line):
         "radolyn", "nextalone", "nekomimi", "exteragram", "exterareleases",
     ])
 
-# 1. All res/values*/strings*.xml — replace "Nagram X" and standalone "Nagram"
+# 1. All res/values*/strings*.xml — replace VALUES only, never the name= key
 for strings_xml in glob.glob(os.path.join(SRC, "TMessagesProj", "src", "main", "res", "values*", "strings*.xml")):
     s = open(strings_xml, encoding="utf-8").read()
     orig = s
@@ -41,11 +42,15 @@ for strings_xml in glob.glob(os.path.join(SRC, "TMessagesProj", "src", "main", "
         if is_attribution(line):
             new_lines.append(line)
             continue
-        # "Nagram X" -> "Umbra"
-        line = line.replace("Nagram X", "Umbra")
-        # standalone "Nagram" (not part of NagramX) -> "Umbra"
-        # Use regex: Nagram NOT followed by X or other letter
-        line = re.sub(r'Nagram(?![Xx\w])', 'Umbra', line)
+        # Only replace inside the value part of <string name="KEY">VALUE</string>
+        # Pattern: keep the opening tag intact, replace in the value.
+        m = re.match(r'^(\s*<string[^>]*>)(.*)(</string>\s*)$', line)
+        if m:
+            open_tag, value, close_tag = m.group(1), m.group(2), m.group(3)
+            # Replace in value: "Nagram X" -> "Umbra", standalone "Nagram" -> "Umbra"
+            value = value.replace("Nagram X", "Umbra")
+            value = re.sub(r'Nagram(?![Xx\w])', 'Umbra', value)
+            line = open_tag + value + close_tag
         new_lines.append(line)
     s = "\n".join(new_lines)
     if s != orig:
@@ -57,18 +62,17 @@ naconfig = os.path.join(SRC, "TMessagesProj", "src", "main", "kotlin", "xyz", "n
 if os.path.exists(naconfig):
     s = open(naconfig, encoding="utf-8").read()
     orig = s
-    # The customTitle default value
     s = s.replace('"Nagram X"', '"Umbra"')
     if s != orig:
         open(naconfig, "w", encoding="utf-8").write(s)
         changed += 1
         print(f"  patched NaConfig.kt: customTitle default -> 'Umbra'")
 
-# 3. Any Java/Kotlin source files with user-visible "Nagram X" strings
+# 3. Any Java/Kotlin source files with user-visible "Nagram X" in string literals
 for ext in ("java", "kt"):
     for src_file in glob.glob(os.path.join(SRC, "TMessagesProj", "src", "main", "**", f"*.{ext}"), recursive=True):
         s = open(src_file, encoding="utf-8").read()
-        if "Nagram X" not in s and "Nagram" not in s:
+        if "Nagram X" not in s:
             continue
         orig = s
         lines = s.split("\n")
@@ -77,12 +81,11 @@ for ext in ("java", "kt"):
             if is_attribution(line):
                 new_lines.append(line)
                 continue
-            # Only replace inside string literals (between quotes)
-            # Simple approach: replace "Nagram X" and "Nagram" in quoted strings
+            # Only replace "Nagram X" (with space) inside string literals
+            # Do NOT replace "Nagram" alone in Java — it may be R.string.Nagram (resource key)
             def replace_in_strings(m):
                 content = m.group(0)
                 content = content.replace("Nagram X", "Umbra")
-                content = re.sub(r'Nagram(?![Xx\w])', 'Umbra', content)
                 return content
             line = re.sub(r'"[^"]*"', replace_in_strings, line)
             new_lines.append(line)
@@ -92,4 +95,5 @@ for ext in ("java", "kt"):
             changed += 1
 
 print(f"\n09_app_name_fix: patched {changed} files")
-print("  Replaced: 'Nagram X' -> 'Umbra', 'Nagram' -> 'Umbra' (GPL attribution preserved)")
+print("  Replaced: string VALUES 'Nagram X' -> 'Umbra' (keys + R.string refs preserved)")
+print("  GPL attribution preserved.")
