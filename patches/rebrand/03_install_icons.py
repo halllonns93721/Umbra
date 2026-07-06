@@ -19,9 +19,15 @@ RES = os.path.join(SRC, "TMessagesProj", "src", "main", "res")
 copied = 0
 
 for root, dirs, files in os.walk(ICONS):
+    # Skip playstore/ — it's not a valid Android res/ qualifier dir, and AAPT2
+    # rejects non-XML files there. The 512px icon stays in the buildkit for
+    # Play Store upload reference only.
+    rel_from_icons = os.path.relpath(root, ICONS)
+    if rel_from_icons == "playstore" or rel_from_icons.startswith("playstore"):
+        continue
     for f in files:
         src = os.path.join(root, f)
-        rel = os.path.relpath(root, ICONS)  # e.g. "mipmap-hdpi", "values", "drawable-mdpi"
+        rel = rel_from_icons  # e.g. "mipmap-hdpi", "values", "drawable-mdpi"
         dst_dir = os.path.join(RES, rel)
         os.makedirs(dst_dir, exist_ok=True)
         dst = os.path.join(dst_dir, f)
