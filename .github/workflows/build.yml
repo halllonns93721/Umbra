@@ -45,11 +45,24 @@ concurrency:
 
 jobs:
   build:
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, linux, umbra-builder]
     timeout-minutes: 90
+    # The self-hosted runner runs as a systemd service that does NOT source
+    # ~/.bashrc, so all toolchain paths MUST be set explicitly here.
+    env:
+      ANDROID_SDK_ROOT: /home/nikit/android
+      ANDROID_HOME: /home/nikit/android
+      ANDROID_NDK_HOME: /home/nikit/android/ndk/27.2.12479018
+      JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
+      CCACHE_DIR: /home/nikit/.ccache
     steps:
       - name: Checkout buildkit
         uses: actions/checkout@v4
+        with:
+          # clean: false so Gradle daemon + intermediate caches in the workspace
+          # persist between runs. (ccache lives in CCACHE_DIR outside the workspace
+          # regardless.)
+          clean: false
 
       - name: Read fork pin
         id: pin
@@ -67,6 +80,7 @@ jobs:
           path: extera-src
           submodules: recursive
           fetch-depth: 1
+          clean: false
 
       - name: Record resolved SHA
         id: sha
@@ -134,28 +148,21 @@ jobs:
           echo "- minSdk: \`$MIN_SDK\`  targetSdk: \`$TARGET_SDK\`" >> "$GITHUB_STEP_SUMMARY"
           echo "- JDK: \`$JAVA_VER\`" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Set up JDK ${{ steps.tc.outputs.java }}
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: ${{ steps.tc.outputs.java }}
-          cache: gradle
+      # Toolchain (JDK 21, Android SDK, NDK) is pre-installed on the self-hosted
+      # runner. No actions/setup-java, no android-actions/setup-android, no
+      # sdkmanager installs — paths come from the job-level env block.
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-        with:
-          # setup-android@v3 expects a SINGLE SPACE-SEPARATED string, not a YAML
-          # multi-line list. (A block scalar gets passed as one newline-joined
-          # argument and sdkmanager fails with "Failed to find package
-          # 'platform-tools\nplatforms;...'".) Mirror NagramX's staging.yml.
-          packages: "platform-tools platforms;android-${{ steps.tc.outputs.compile_sdk }} build-tools;${{ steps.tc.outputs.build_tools }} ndk;${{ steps.tc.outputs.ndk }}"
-
-      - name: Print toolchain (sanity)
+      - name: Print toolchain (sanity — self-hosted, no install)
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
-          java -version
-          echo "sdkmanager installed packages:"
-          sdkmanager --list_installed 2>/dev/null | head -30 || true
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
+          echo "JAVA_HOME=$JAVA_HOME"
+          echo "CCACHE_DIR=$CCACHE_DIR"
+          "$JAVA_HOME/bin/java" -version
+          echo "--- NDK installed ---"
+          ls "$ANDROID_HOME/ndk/" 2>/dev/null || true
+          echo "--- ccache ---"
+          which ccache && ccache --version | head -1 || echo "ccache NOT FOUND"
           df -h /
 
       - name: Tweak Gradle JVM args for runner memory
@@ -171,15 +178,10 @@ jobs:
           echo "--- gradle.properties ---"
           cat gradle.properties
 
-      - name: Restore Gradle cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.gradle/caches
-            ~/.gradle/wrapper
-            extera-src/.gradle
-          key: nagramx-${{ steps.sha.outputs.sha }}-${{ hashFiles('**/*.gradle', '**/gradle-wrapper.properties') }}
-          restore-keys: nagramx-${{ steps.sha.outputs.sha }}-
+      # Gradle cache: on a self-hosted runner ~/.gradle is already local and
+      # persistent, so actions/cache (which uploads to GitHub's cache service)
+      # is unnecessary and would slow the build. The local ~/.gradle is reused
+      # automatically.
 
       - name: Resolve keystore
         id: ks
@@ -272,6 +274,16 @@ jobs:
           echo "Wrote TELEGRAM_APP_ID/HASH to $LP (values redacted)."
           echo "Signing mode: ${{ steps.ks.outputs.mode }}" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: "Reset NagramX tree (patch idempotency with clean: false)"
+        working-directory: extera-src
+        run: |
+          # With clean: false the workspace persists between runs. Reset tracked
+          # files to HEAD (undo prior patches) and remove untracked non-ignored
+          # files (prior icon assets). Gitignored dirs (.gradle/, build/) are
+          # preserved so Gradle/cmake caches persist.
+          git checkout .
+          git clean -fd
+
       - name: Apply Umbra rebrand patches
         run: |
           echo "::notice::Applying Umbra rebrand patches to NagramX tree"
@@ -285,12 +297,42 @@ jobs:
           echo "  - FCM: build-OK, push-nonfunctional (needs user Firebase project)"
           echo "Rebrand applied." >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Initialize ccache
+        run: |
+          export PATH=/usr/bin:$PATH
+          ccache -M 15G
+          ccache -z
+
+      - name: Inject ccache launcher into CMake arguments
+        working-directory: extera-src
+        run: |
+          # Patch the freshly cloned TMessagesProj/build.gradle to add the
+          # standard CMake compiler-launcher flags. (NagramX also has its own
+          # -DANDROID_CCACHE auto-detection, but the standard
+          # CMAKE_*_COMPILER_LAUNCHER vars are more reliable.)
+          python3 - <<'PY'
+          p = "TMessagesProj/build.gradle"
+          s = open(p).read()
+          if "-DCMAKE_C_COMPILER_LAUNCHER=ccache" in s:
+              print("ccache launcher args already present")
+          else:
+              old = "arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-27', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'"
+              new = "arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-27', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'"
+              if old in s:
+                  s = s.replace(old, new)
+                  open(p, "w").write(s)
+                  print("Injected ccache launcher args into CMake")
+              else:
+                  print("WARNING: cmake arguments block not found — ccache launcher NOT injected")
+          PY
+
       - name: Build arm64-v8a release
         id: build
         env:
           NATIVE_TARGET: ${{ github.event.inputs.abi == 'both' && '' || github.event.inputs.abi || 'arm64-v8a' }}
         working-directory: extera-src
         run: |
+          export PATH=/usr/bin:$PATH
           echo "::notice::NATIVE_TARGET='${NATIVE_TARGET:-both (arm64-v8a + x86_64)}'"
           chmod +x ./gradlew
           if ! ./gradlew TMessagesProj:assembleRelease --no-daemon --stacktrace; then
@@ -316,6 +358,12 @@ jobs:
           APK="${{ steps.build.outputs.apk_path }}"
           BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           "$ANDROID_HOME/build-tools/$BT/apksigner" verify --verbose "$APK" || true
+
+      - name: ccache statistics
+        if: always()
+        run: |
+          export PATH=/usr/bin:$PATH
+          ccache -s
 
       - name: Disk + debug tail
         if: always()
@@ -348,7 +396,7 @@ jobs:
             **Base**: `risin42/NagramX` @ `${{ steps.sha.outputs.sha }}` (branch `${{ steps.pin.outputs.fork_branch }}`)
             **TG version**: ${{ steps.tc.outputs.tg_ver }}
             **Toolchain**: AGP ${{ steps.tc.outputs.agp }} / Gradle ${{ steps.tc.outputs.gradle }} / compileSdk ${{ steps.tc.outputs.compile_sdk }} / NDK ${{ steps.tc.outputs.ndk }} / JDK ${{ steps.tc.outputs.java }}
-            **Build**: GitHub Actions `ubuntu-latest`, signed.
+            **Build**: GitHub Actions self-hosted `umbra-builder`, signed.
             **Signing**: ${{ steps.ks.outputs.mode }}
 
             **STEP 0 status**: baseline NagramX build. No P1/P2/P3 features yet.
