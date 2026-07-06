@@ -49,14 +49,14 @@ if os.path.exists(lic):
         // Run on a background thread — setComponentEnabledSetting is a blocking IPC
         // and looping through all aliases on the main thread causes an ANR.
         final LauncherIcon finalIcon = icon;
-        Utilities.globalExecutor.execute(() -> {
+        new Thread(() -> {
             Context ctx = ApplicationLoader.applicationContext;
             PackageManager pm = ctx.getPackageManager();
             for (LauncherIcon i : LauncherIcon.values()) {
                 pm.setComponentEnabledSetting(i.getComponentName(ctx), i == finalIcon ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED :
                         PackageManager.COMPONENT_ENABLED_STATE_DISABLED, PackageManager.DONT_KILL_APP);
             }
-        });
+        }, "UmbraIconSwitch").start();
     }'''
 
     if old_seticon in s:
