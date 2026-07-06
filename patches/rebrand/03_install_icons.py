@@ -33,22 +33,15 @@ for root, dirs, files in os.walk(ICONS):
         dst = os.path.join(dst_dir, f)
 
         if f == "umbra_colors.xml":
-            # Merge colors into existing colors.xml instead of a separate file
-            colors_xml = os.path.join(RES, "values", "colors.xml")
-            if os.path.exists(colors_xml):
-                existing = open(colors_xml, encoding="utf-8").read()
-                # Extract our color lines
-                our = open(src, encoding="utf-8").read()
-                # Extract <color> elements from our file
-                import re
-                our_colors = re.findall(r'(<color name="ic_launcher_umbra_background"[^/]*/>|<color name="umbra_accent"[^/]*/>|<color name="umbra_accent_highlight"[^/]*/>|<color name="umbra_dark_bg"[^/]*/>)', our)
-                if our_colors:
-                    merge = "\n    <!-- Umbra brand colors -->\n    " + "\n    ".join(our_colors) + "\n"
-                    if "ic_launcher_umbra_background" not in existing:
-                        existing = existing.replace("</resources>", merge + "</resources>")
-                        open(colors_xml, "w", encoding="utf-8").write(existing)
-                        print(f"  merged colors into values/colors.xml")
-                        copied += 1
+            # Copy as a separate values/ XML — Android's resource merger
+            # automatically combines all values/*.xml files. No manual merge
+            # needed. (Previous attempt to regex-merge into colors.xml failed
+            # because the regex expected self-closing <color/> tags but our
+            # file uses <color>#HEX</color> format.)
+            dst = os.path.join(RES, "values", "umbra_colors.xml")
+            shutil.copy2(src, dst)
+            copied += 1
+            print(f"  copied values/umbra_colors.xml")
             continue
 
         shutil.copy2(src, dst)
