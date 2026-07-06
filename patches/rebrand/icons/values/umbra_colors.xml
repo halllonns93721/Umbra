@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ic_launcher_umbra_background">#0E0E12</color>
+    <color name="umbra_accent">#7A5CFF</color>
+    <color name="umbra_accent_highlight">#B9A7FF</color>
+    <color name="umbra_dark_bg">#0E0E12</color>
+</resources>

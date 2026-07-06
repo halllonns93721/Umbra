@@ -27,8 +27,8 @@ name: Build
 
 on:
   push:
-    branches: [ main ]
-    tags: [ 'step0-*', 'p1-*', 'p2-*', 'p3-*' ]
+    branches: [ main, 'rebrand/**' ]
+    tags: [ 'step0-*', 'rebrand-*', 'p1-*', 'p2-*', 'p3-*' ]
   workflow_dispatch:
     inputs:
       abi:
@@ -233,6 +233,19 @@ jobs:
           chmod 600 "$LP"
           echo "Wrote TELEGRAM_APP_ID/HASH to $LP (values redacted)."
           echo "Signing mode: ${{ steps.ks.outputs.mode }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply Umbra rebrand patches
+        run: |
+          echo "::notice::Applying Umbra rebrand patches to NagramX tree"
+          bash patches/rebrand/apply_all.sh extera-src
+          echo "Rebrand applied. Key changes:"
+          echo "  - App name -> Umbra (all locales)"
+          echo "  - Package -> one.umbra.app"
+          echo "  - Default launcher icon -> glassmorphism eclipse"
+          echo "  - 5 alternate icons added (activity-aliases)"
+          echo "  - Notification icon -> Umbra crescent glyph"
+          echo "  - FCM: build-OK, push-nonfunctional (needs user Firebase project)"
+          echo "Rebrand applied." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Build arm64-v8a release
         id: build
