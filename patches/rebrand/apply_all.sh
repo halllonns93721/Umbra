@@ -64,8 +64,20 @@ echo ">>> 12 — FCM: install real Firebase google-services.json (project Umbra)
 python3 "$PATCH_DIR/12_fcm.py" "$SRC" "$BUILDKIT"
 
 echo
+echo ">>> 13 — Global accent #7A5CFF (day + night themes + native widgets)"
+python3 "$PATCH_DIR/13_global_accent.py" "$SRC"
+
+echo
+echo ">>> 14 — Intro screen: dark background + Umbra eclipse logo"
+python3 "$PATCH_DIR/14_intro.py" "$SRC"
+
+echo
+echo ">>> 15 — Icon switcher: fix ANR (background thread) + black previews (flat PNGs)"
+python3 "$PATCH_DIR/15_icon_switcher.py" "$SRC"
+
+echo
 echo "============================================"
-echo "  STEP 0.8 rebrand patches applied."
+echo "  STEP 0.8.1 rebrand hotfix patches applied."
 echo "============================================"
 echo
 echo "What this build now does on FIRST LAUNCH (fresh install):"
