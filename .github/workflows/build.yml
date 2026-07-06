@@ -241,7 +241,12 @@ jobs:
           fi
           echo "mode=$MODE" >> "$GITHUB_OUTPUT"
           bash scripts/00-gen-keystore.sh
-          bash scripts/15-install-keystore.sh extera-src
+          # NOTE: do NOT call 15-install-keystore.sh here. The later "Reset
+          # NagramX tree" step runs `git checkout .` which restores NagramX's
+          # tracked placeholder release.keystore, clobbering anything we write
+          # now. The keystore is materialized into extera-src as the FINAL
+          # pre-build step (see "Materialize signing keystore" below) so nothing
+          # can clobber it.
 
       - name: Print signing cert SHA-256 + keystore base64 (for stable signing)
         if: steps.ks.outputs.mode != 'stable'
@@ -293,7 +298,10 @@ jobs:
             echo "::error::Refusing to build with placeholder TELEGRAM_APP_ID=$TELEGRAM_APP_ID (Telegram public sample). Set your own."
             exit 1
           fi
-          # Merge into extera-src/local.properties (15-install-keystore.sh created it).
+          # Merge into extera-src/local.properties. The file may not exist yet
+          # at this point (it's finalized in the "Materialize signing keystore"
+          # step below), but grep+mv creates it. local.properties is gitignored
+          # by NagramX, so the "Reset NagramX tree" step won't remove it.
           LP="extera-src/local.properties"
           grep -vE '^(TELEGRAM_APP_ID|TELEGRAM_APP_HASH)=' "$LP" > "$LP.tmp" || true
           mv "$LP.tmp" "$LP"
@@ -356,6 +364,94 @@ jobs:
               else:
                   print("WARNING: cmake arguments block not found — ccache launcher NOT injected")
           PY
+
+      # ═══════════════════════════════════════════════════════════════════
+      # MATERIALIZE SIGNING KEYSTORE — the LAST thing written into extera-src
+      # before the build. Nothing after this step touches release.keystore or
+      # local.properties, so nothing can clobber them.
+      #
+      # Why this exists: the "Reset NagramX tree" step runs `git checkout .`
+      # which restores NagramX's tracked placeholder release.keystore. If we
+      # materialize our keystore before that reset, it gets overwritten and
+      # packageRelease signs with the WRONG keystore → "keystore password was
+      # incorrect" / BadPaddingException. This step runs strictly AFTER the
+      # reset + rebrand patches, so our keystore is the final, unclobbered one.
+      # ═══════════════════════════════════════════════════════════════════
+      - name: Materialize signing keystore into extera-src (after reset+rebrand)
+        env:
+          TG_KS_BASE64: ${{ secrets.TG_KS_BASE64 }}
+          TG_KS_PASS: ${{ secrets.TG_KS_PASS }}
+          TG_KS_ALIAS: ${{ secrets.TG_KS_ALIAS }}
+          TG_KEY_PASS: ${{ secrets.TG_KEY_PASS }}
+        working-directory: extera-src
+        run: |
+          set -eu
+          # NagramX's TMessagesProj/build.gradle reads:
+          #   keystore file : project.file('release.keystore')  → TMessagesProj/release.keystore
+          #   storePassword : local.properties KEYSTORE_PASS
+          #   keyAlias      : local.properties ALIAS_NAME
+          #   keyPassword   : local.properties ALIAS_PASS
+
+          # 1. Force-overwrite the keystore. Decode directly from the secret
+          #    (stable mode) so we never reuse a stale/clobbered file. In
+          #    generate-stable mode (secret not set), copy from the keystore
+          #    that 00-gen-keystore.sh wrote to $HOME.
+          rm -f TMessagesProj/release.keystore
+          if [[ -n "$TG_KS_BASE64" ]]; then
+            echo "::notice::Decoding keystore from TG_KS_BASE64 secret."
+            echo "$TG_KS_BASE64" | base64 -d > TMessagesProj/release.keystore
+            KS_PASS="$TG_KS_PASS"
+            KS_ALIAS="$TG_KS_ALIAS"
+            KEY_PASS="$TG_KEY_PASS"
+          else
+            echo "::notice::TG_KS_BASE64 not set — copying generated keystore from 00-gen-keystore.sh."
+            KP_FILE="$GITHUB_WORKSPACE/keystore.properties"
+            if [[ ! -f "$KP_FILE" ]]; then
+              echo "::error::keystore.properties not found at $KP_FILE — did 00-gen-keystore.sh run?"
+              exit 1
+            fi
+            KS_FILE=$(grep '^storeFile=' "$KP_FILE" | cut -d= -f2-)
+            KS_PASS=$(grep '^storePassword=' "$KP_FILE" | cut -d= -f2-)
+            KS_ALIAS=$(grep '^keyAlias=' "$KP_FILE" | cut -d= -f2-)
+            KEY_PASS=$(grep '^keyPassword=' "$KP_FILE" | cut -d= -f2-)
+            cp "$KS_FILE" TMessagesProj/release.keystore
+          fi
+          chmod 600 TMessagesProj/release.keystore
+
+          # 2. Write local.properties with the signing creds NagramX's gradle reads.
+          #    Merge — preserve existing TELEGRAM_APP_ID/HASH lines (written earlier
+          #    by the "Write API keys" step; local.properties is gitignored so it
+          #    survived the reset). Also ensure sdk.dir is present.
+          LP="local.properties"
+          touch "$LP"
+          grep -vE '^(KEYSTORE_PASS|ALIAS_NAME|ALIAS_PASS|sdk\.dir)=' "$LP" > "$LP.tmp" || true
+          mv "$LP.tmp" "$LP"
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "KEYSTORE_PASS=$KS_PASS"
+            echo "ALIAS_NAME=$KS_ALIAS"
+            echo "ALIAS_PASS=$KEY_PASS"
+          } >> "$LP"
+          chmod 600 "$LP"
+
+          # 3. VERIFY — fail fast (~2s) before the 8-min compile.
+          echo "--- Verifying keystore + key passwords ---"
+          if ! keytool -list -keystore TMessagesProj/release.keystore \
+                -storepass "$KS_PASS" -alias "$KS_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore verification FAILED: store password incorrect or alias '$KS_ALIAS' not found."
+            echo "::error::This means the TG_KS_PASS / TG_KS_ALIAS secrets don't match the TG_KS_BASE64 keystore."
+            exit 1
+          fi
+          if ! keytool -certreq -alias "$KS_ALIAS" \
+                -keystore TMessagesProj/release.keystore \
+                -storepass "$KS_PASS" -keypass "$KEY_PASS" > /dev/null 2>&1; then
+            echo "::error::Key password verification FAILED: TG_KEY_PASS does not decrypt the private key."
+            exit 1
+          fi
+          echo "KEYSTORE OK: store+key passwords valid for alias '$KS_ALIAS'"
+          echo "--- Cert SHA-256 (expect: 49:39:4F:F6:3D:8D:B5:24:FF:E9:82:6F:58:B7:97:48:1A:5D:C5:1D:27:20:C2:97:8F:3A:3F:BD:51:88:D7:FB) ---"
+          keytool -list -v -keystore TMessagesProj/release.keystore \
+            -storepass "$KS_PASS" -alias "$KS_ALIAS" | grep -i "SHA256:"
 
       - name: Build arm64-v8a release
         id: build
