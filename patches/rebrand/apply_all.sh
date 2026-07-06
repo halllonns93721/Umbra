@@ -76,8 +76,20 @@ echo ">>> 15 — Icon switcher: fix ANR (background thread) + black previews (fl
 python3 "$PATCH_DIR/15_icon_switcher.py" "$SRC"
 
 echo
+echo ">>> 16 — Manifest icons: fix crash (UmbraIcon alias) + make Umbra the default"
+python3 "$PATCH_DIR/16_manifest_icons.py" "$SRC"
+
+echo
+echo ">>> 17 — Global accent: recolor ALL Telegram-blue defaults -> #7A5CFF"
+python3 "$PATCH_DIR/17_global_accent_fix.py" "$SRC"
+
+echo
+echo ">>> 18 — Intro fix: hide GL blue logo, use transparent eclipse wordmark"
+python3 "$PATCH_DIR/18_intro_fix.py" "$SRC"
+
+echo
 echo "============================================"
-echo "  STEP 0.8.1 rebrand hotfix patches applied."
+echo "  STEP 0.8.1-fix3 rebrand hotfix applied."
 echo "============================================"
 echo
 echo "What this build now does on FIRST LAUNCH (fresh install):"
