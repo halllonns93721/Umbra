@@ -108,8 +108,24 @@ echo ">>> 23 — Text overlap: increase cell height for wrapped titles"
 python3 "$PATCH_DIR/23_text_overlap_fix.py" "$SRC"
 
 echo
+echo ">>> 24 — Accent safety net: remap ALL Telegram-blue -> #7A5CFF in getColor()"
+python3 "$PATCH_DIR/24_accent_safety_net.py" "$SRC"
+
+echo
+echo ">>> 25 — Intro ImageSpan: actually remove it (fix squished box)"
+python3 "$PATCH_DIR/25_intro_imagespan_fix.py" "$SRC"
+
+echo
+echo ">>> 26 — Icon previews: visible dark tile (#1A1A20) behind preview"
+python3 "$PATCH_DIR/26_icon_preview_real.py" "$SRC"
+
+echo
+echo ">>> 27 — Text overlap fix2: force title single-line + ellipsize"
+python3 "$PATCH_DIR/27_text_overlap_fix2.py" "$SRC"
+
+echo
 echo "============================================"
-echo "  STEP 0.8.1-fix4 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix5 rebrand hotfix applied."
 echo "============================================"
 echo
 echo "What this build now does on FIRST LAUNCH (fresh install):"
