@@ -88,8 +88,28 @@ echo ">>> 18 — Intro fix: hide GL blue logo, use transparent eclipse wordmark"
 python3 "$PATCH_DIR/18_intro_fix.py" "$SRC"
 
 echo
+echo ">>> 19 — Base theme keys: force 27 blue keys -> #7A5CFF (accent)"
+python3 "$PATCH_DIR/19_base_theme_keys.py" "$SRC"
+
+echo
+echo ">>> 20 — Intro logo: centered square ImageView (no squish/box)"
+python3 "$PATCH_DIR/20_intro_logo_fix.py" "$SRC"
+
+echo
+echo ">>> 21 — Adaptive icon: dark background layer (no white corners)"
+python3 "$PATCH_DIR/21_adaptive_icon_bg.py" "$SRC" "$BUILDKIT"
+
+echo
+echo ">>> 22 — Icon previews: regenerate + transparent fill (no black squares)"
+python3 "$PATCH_DIR/22_icon_previews_fix.py" "$SRC" "$BUILDKIT"
+
+echo
+echo ">>> 23 — Text overlap: increase cell height for wrapped titles"
+python3 "$PATCH_DIR/23_text_overlap_fix.py" "$SRC"
+
+echo
 echo "============================================"
-echo "  STEP 0.8.1-fix3 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix4 rebrand hotfix applied."
 echo "============================================"
 echo
 echo "What this build now does on FIRST LAUNCH (fresh install):"
