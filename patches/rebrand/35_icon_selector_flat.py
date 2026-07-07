@@ -24,6 +24,11 @@ s = open(cell, encoding="utf-8").read()
 orig = s
 
 # 1. Replace AdaptiveIconImageView with plain ImageView in IconHolderView
+#    Change BOTH the field declaration AND the instantiation.
+s = s.replace(
+    'private AdaptiveIconImageView iconView;',
+    'private ImageView iconView; // Umbra: plain ImageView (no adaptive mask)'
+)
 s = s.replace(
     'iconView = new AdaptiveIconImageView(context);',
     'iconView = new ImageView(context); // Umbra: plain ImageView (no adaptive mask)'

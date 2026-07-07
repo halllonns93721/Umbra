@@ -85,6 +85,31 @@ else:
     # Remove from comment_start to end, insert new_method
     s = s[:comment_start] + new_method + s[end:]
 
+# 2. Re-add umbraRemapCurrentColors if it was removed by the brace-counting.
+#    (The brace counter may have eaten it if it was right after umbraRemapBlue.)
+if "private static void umbraRemapCurrentColors" not in s:
+    # Add it right after the new umbraRemapBlue method
+    insert_after = "return color;\n    }"  # end of umbraRemapBlue
+    method = '''
+    private static void umbraRemapCurrentColors() {
+        for (int i = 0; i < currentColors.size(); i++) {
+            int key = currentColors.keyAt(i);
+            int val = currentColors.valueAt(i);
+            int remapped = umbraRemapBlue(val);
+            if (remapped != val) {
+                currentColors.put(key, remapped);
+            }
+        }
+    }'''
+    # Find the FIRST occurrence of "return color;\n    }" after umbraRemapBlue
+    idx2 = s.find("umbraRemapBlue")
+    if idx2 != -1:
+        insert_idx = s.find(insert_after, idx2)
+        if insert_idx != -1:
+            insert_pos = insert_idx + len(insert_after)
+            s = s[:insert_pos] + method + s[insert_pos:]
+            print("  Re-added umbraRemapCurrentColors method (was eaten by brace counter)")
+
 if s != orig:
     open(theme, "w", encoding="utf-8").write(s)
     print("  Theme.java: replaced umbraRemapBlue with HSV hue-based version")
