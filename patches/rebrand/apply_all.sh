@@ -204,7 +204,20 @@ echo
 echo ">>> 43 — Remove 'keep app data' checkbox (hasFragileUserData=false)"
 python3 "$PATCH_DIR/43_remove_keep_data.py" "$SRC"
 
+
+echo
+echo ">>> 44 — PhotoViewer menu: dark violet surface (not bright accent)"
+python3 "$PATCH_DIR/44_photoviewer_menu_fix.py" "$SRC"
+
+echo
+echo ">>> 45 — Notification icon fix: regex getNotificationIconResId + overwrite notification.webp"
+python3 "$PATCH_DIR/45_notification_icon_fix.py" "$SRC"
+
+echo
+echo ">>> 46 — Text overlap: shorten RU title + Toast instrumentation"
+python3 "$PATCH_DIR/46_text_overlap_shorten.py" "$SRC"
+
 echo
 echo "============================================"
-echo "  STEP 0.8.1-fix10 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix11 rebrand hotfix applied."
 echo "============================================"
