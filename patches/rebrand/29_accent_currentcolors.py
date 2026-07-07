@@ -41,20 +41,14 @@ new = '''        if (!messages) {
         // Umbra: post-process currentColors — remap any Telegram-blue to #7A5CFF.
         umbraRemapCurrentColors();'''
 
-if old in s and "umbraRemapCurrentColors" not in s:
+if old in s and "umbraRemapCurrentColors();" not in s:
     s = s.replace(old, new)
 
 # Add the umbraRemapCurrentColors() method near the umbraRemapBlue helper.
-if "umbraRemapCurrentColors" not in s:
-    insert_after = "private static int umbraRemapBlue(int color) {"
-    # Find the end of umbraRemapBlue method and add after it
-    idx = s.find(insert_after)
-    if idx != -1:
-        # Find the closing brace of umbraRemapBlue
-        brace_end = s.find("}\n", idx)
-        if brace_end != -1:
-            method = '''
-    private static void umbraRemapCurrentColors() {
+if "private static void umbraRemapCurrentColors" not in s:
+    # Insert the method right before the umbraRemapBlue method (guaranteed to exist from patch 24)
+    insert_before = "private static int umbraRemapBlue(int color) {"
+    method = '''private static void umbraRemapCurrentColors() {
         // Safety net: remap any Telegram-blue in currentColors to #7A5CFF.
         for (int i = 0; i < currentColors.size(); i++) {
             int key = currentColors.keyAt(i);
@@ -65,8 +59,10 @@ if "umbraRemapCurrentColors" not in s:
             }
         }
     }
-'''
-            s = s[:brace_end + 2] + method + s[brace_end + 2:]
+
+    '''
+    if insert_before in s:
+        s = s.replace(insert_before, method + insert_before, 1)
 
 if s != orig:
     open(theme, "w", encoding="utf-8").write(s)
