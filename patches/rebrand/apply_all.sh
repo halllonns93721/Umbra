@@ -147,10 +147,7 @@ echo
 echo ">>> 33 — Intro title: 'Telegram' -> 'Umbra'"
 python3 "$PATCH_DIR/33_intro_title.py" "$SRC"
 
-echo
-echo "============================================"
-echo "  STEP 0.8.1-fix7 rebrand hotfix applied."
-echo "============================================"
+
 echo
 echo "What this build now does on FIRST LAUNCH (fresh install):"
 echo "  - App name = 'Umbra' everywhere (launcher, header, settings, about, channels)"
@@ -164,3 +161,28 @@ echo "  - Login logo = Corona Eclipse"
 echo "  - Download dir = .../Umbra"
 echo "  - FCM = real Firebase project 'umbra-53ca2' (push works)"
 echo "  - GPL attribution to NagramX/Nagram preserved"
+
+echo
+echo ">>> 34 — Accent: HSV hue-based remap (replaces fixed ARGB allowlist)"
+python3 "$PATCH_DIR/34_accent_hue_remap.py" "$SRC"
+
+echo
+echo ">>> 35 — Icon selector: plain ImageView (no adaptive mask)"
+python3 "$PATCH_DIR/35_icon_selector_flat.py" "$SRC"
+
+echo
+echo ">>> 36 — Text overlap fix4: isNekoCell path forced single-line"
+python3 "$PATCH_DIR/36_text_overlap_fix4.py" "$SRC"
+
+echo
+echo ">>> 37 — Intro title: 'Umbra' set directly in code"
+python3 "$PATCH_DIR/37_intro_title_code.py" "$SRC"
+
+echo
+echo ">>> 38 — Intro logo: feathered transparent PNG (no square border)"
+python3 "$PATCH_DIR/38_intro_logo_feathered.py" "$SRC" "$BUILDKIT"
+
+echo
+echo "============================================"
+echo "  STEP 0.8.1-fix8 rebrand hotfix applied."
+echo "============================================"
