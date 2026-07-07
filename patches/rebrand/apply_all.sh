@@ -128,8 +128,28 @@ echo ">>> 28 — Intro NPE fix: null guard on logoDrawable.setColorFilter"
 python3 "$PATCH_DIR/28_intro_npe_fix.py" "$SRC"
 
 echo
+echo ">>> 29 — Accent: post-process currentColors + intro gradient violet->corona"
+python3 "$PATCH_DIR/29_accent_currentcolors.py" "$SRC"
+
+echo
+echo ">>> 30 — Icon selector: render actual launcher icon (not dark preview PNG)"
+python3 "$PATCH_DIR/30_icon_selector_real.py" "$SRC"
+
+echo
+echo ">>> 31 — Text overlap fix3: force single-line in TextCheckCell + NotificationsCheckCell"
+python3 "$PATCH_DIR/31_text_overlap_fix3.py" "$SRC"
+
+echo
+echo ">>> 32 — Rename 'N-Settings' -> 'Umbra' + gear icon -> eclipse"
+python3 "$PATCH_DIR/32_rename_settings.py" "$SRC"
+
+echo
+echo ">>> 33 — Intro title: 'Telegram' -> 'Umbra'"
+python3 "$PATCH_DIR/33_intro_title.py" "$SRC"
+
+echo
 echo "============================================"
-echo "  STEP 0.8.1-fix6 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix7 rebrand hotfix applied."
 echo "============================================"
 echo
 echo "What this build now does on FIRST LAUNCH (fresh install):"
