@@ -32,9 +32,9 @@ if os.path.exists(profile):
 
     # Replace the int-resId call with a Drawable call that clears the color filter
     # Old: textCell.setTextAndIcon(getString(R.string.NekoSettings), R.drawable.xxx, false);
-    # New: textCell.setTextAndIcon(getString(R.string.NekoSettings), ContextCompat.getDrawable(getContext(), R.drawable.ic_umbra_settings), false);
+    # New: textCell.setTextAndIcon(getString(R.string.NekoSettings), androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.ic_umbra_settings), false);
     old_pattern = r'textCell\.setTextAndIcon\(getString\(R\.string\.NekoSettings\),\s*R\.\w+\.\w+,\s*false\);'
-    new_call = 'textCell.setTextAndIcon(getString(R.string.NekoSettings), android.content.res.ResourcesCompat.getDrawable(getResources(), R.drawable.ic_umbra_settings, null), false); // Umbra: Drawable overload clears color filter'
+    new_call = 'textCell.setTextAndIcon(getString(R.string.NekoSettings), androidx.core.content.ContextCompat.getDrawable(getContext(), R.drawable.ic_umbra_settings), false); // Umbra: Drawable overload clears color filter'
 
     if re.search(old_pattern, s):
         s = re.sub(old_pattern, new_call, s)

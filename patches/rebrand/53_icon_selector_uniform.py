@@ -32,7 +32,7 @@ new_create = '''iconView = new ImageView(context); // Umbra: plain ImageView (no
             iconView.setClipToOutline(true);
             iconView.setOutlineProvider(new android.view.ViewOutlineProvider() {
                 @Override
-                public void getOutline(View view, Outline outline) {
+                public void getOutline(View view, android.graphics.Outline outline) {
                     outline.setRoundRect(0, 0, view.getWidth(), view.getHeight(), AndroidUtilities.dp(12));
                 }
             });'''
