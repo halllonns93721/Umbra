@@ -217,7 +217,16 @@ echo
 echo ">>> 46 — Text overlap: shorten RU title + Toast instrumentation"
 python3 "$PATCH_DIR/46_text_overlap_shorten.py" "$SRC"
 
+
+echo
+echo ">>> 47 — Text overlap REAL fix: subtitle single-line (not title)"
+python3 "$PATCH_DIR/47_text_overlap_real_fix.py" "$SRC"
+
+echo
+echo ">>> 48 — Settings row: eclipse icon + 'Настройки Umbra' label"
+python3 "$PATCH_DIR/48_settings_row_icon.py" "$SRC"
+
 echo
 echo "============================================"
-echo "  STEP 0.8.1-fix11 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix12 rebrand hotfix applied."
 echo "============================================"
