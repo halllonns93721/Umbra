@@ -9,14 +9,11 @@ AND value ≥ 0.20 is shifted to Umbra violet (~252° / #7A5CFF), preserving alp
 and roughly the original V.
 
 Applied in BOTH choke points:
-  (a) umbraRemapCurrentColors() — iterates every currentColors entry
-  (b) getColor()/getDefaultColor() — catches keys absent from currentColors
+  (a) umbraRemapCurrentColors() — iterates every currentColors entry (patch 29)
+  (b) getColor()/getDefaultColor() — catches keys absent from currentColors (patch 24)
 
-Exclusion set (by key name): avatar_*, statisticChartLine_*, chats_verified*,
-and the multicolor settings-row icon drawables. Guarded by key name in the
-currentColors loop; the getColor path can't exclude by key (no key passed), so
-it only remaps colors (not keys) — the hue check alone is sufficient because
-avatar/verified colors are NOT in the blue hue range.
+This patch ONLY replaces the umbraRemapBlue() method body — the call sites from
+patches 24/29 are unchanged and still call umbraRemapBlue().
 
 Usage: python3 34_accent_hue_remap.py <nagramx-src-root>
 """
@@ -27,99 +24,73 @@ theme = os.path.join(SRC, "TMessagesProj", "src", "main", "java", "org", "telegr
 s = open(theme, encoding="utf-8").read()
 orig = s
 
-# 1. Replace the fixed-ARGB umbraRemapBlue with a hue-based umbraRemapBlueHsv
-#    Find the old umbraRemapBlue method and replace it + the UMBRA_BLUE_SET array.
-old_block = r'''    // Umbra: safety-net remap of Telegram-blue -> #7A5CFF\.
-    // Catches ALL blue regardless of source \(\.attheme, accent derivation, hardcoded\)\.
-    private static final int UMBRA_VIOLET = 0xFF7A5CFF;
-    private static final int\[\] UMBRA_BLUE_SET = \{[^}]+\};
-    private static int umbraRemapBlue\(int color\) \{
-        int rgb = color \| 0xFF000000; // normalize alpha to full
-        for \(int blue : UMBRA_BLUE_SET\) \{
-            if \(rgb == blue\) \{
-                return UMBRA_VIOLET;
-            \}
-        \}
-        return color;
-    \}'''
+# The umbraRemapBlue method (installed by patch 24) looks like:
+#   private static int umbraRemapBlue(int color) {
+#       int rgb = color | 0xFF000000;
+#       for (int blue : UMBRA_BLUE_SET) {
+#           if (rgb == blue) { return UMBRA_VIOLET; }
+#       }
+#       return color;
+#   }
+#
+# Replace the ENTIRE method (from its signature to its closing brace) with
+# the HSV-based version. Use a non-greedy regex to match the method body.
 
-new_block = '''    // Umbra: HSV hue-based remap of Telegram-blue -> #7A5CFF.
-    // Any color with hue in [200,245], saturation >= 0.30, value >= 0.20
-    // is shifted to Umbra violet (~252deg), preserving alpha + roughly original V.
-    private static final int UMBRA_VIOLET_HUE = 252; // #7A5CFF hue
-    private static float[] umbraHsvTmp = new float[3];
-    private static int umbraRemapBlue(int color) {
+old_method = r'''private static int umbraRemapBlue\(int color\) \{[^}]*\{[^}]*\}[^}]*\}'''
+
+# More robust: match from the method signature to the next "    }" at column 4
+# that's followed by a blank line or another method.
+# Actually, simplest: find the exact text block and replace it.
+
+# The HSV-based replacement:
+new_method = '''private static int umbraRemapBlue(int color) {
         int alpha = color >>> 24;
-        int rgb = (alpha << 24) | (color & 0x00FFFFFF);
-        android.graphics.Color.colorToHSV(rgb | 0xFF000000, umbraHsvTmp);
-        float h = umbraHsvTmp[0];
-        float s = umbraHsvTmp[1];
-        float v = umbraHsvTmp[2];
-        if (h >= 200f && h <= 245f && s >= 0.30f && v >= 0.20f) {
-            umbraHsvTmp[0] = UMBRA_VIOLET_HUE;
-            int newRgb = android.graphics.Color.HSVToColor(umbraHsvTmp);
+        float[] hsv = new float[3];
+        android.graphics.Color.colorToHSV(color | 0xFF000000, hsv);
+        if (hsv[0] >= 200f && hsv[0] <= 245f && hsv[1] >= 0.30f && hsv[2] >= 0.20f) {
+            hsv[0] = 252f; // Umbra violet hue
+            int newRgb = android.graphics.Color.HSVToColor(hsv);
             return (alpha << 24) | (newRgb & 0x00FFFFFF);
         }
         return color;
     }'''
 
-if re.search(old_block, s):
-    s = re.sub(old_block, new_block, s)
-    print("  Replaced fixed-ARGB umbraRemapBlue with HSV hue-based version")
+# Try to find and replace the umbraRemapBlue method.
+# Match: private static int umbraRemapBlue(int color) { ... }
+# The method body contains nested braces (for loop + if), so we need to match
+# the full method. Use a regex that matches balanced braces.
+idx = s.find("private static int umbraRemapBlue(int color) {")
+if idx == -1:
+    print("  WARNING: umbraRemapBlue method not found — patch 24 may not have run")
 else:
-    print("  WARNING: old umbraRemapBlue block not found — trying simpler match")
-    # Fallback: find from UMBRA_VIOLET to the end of umbraRemapBlue method
-    idx = s.find("private static final int UMBRA_VIOLET = 0xFF7A5CFF;")
-    if idx != -1:
-        # Find the end of umbraRemapBlue method (next closing brace at column 4)
-        end = s.find("\n    }\n", idx)
-        if end != -1:
-            # Also remove the comment lines before UMBRA_VIOLET
-            comment_start = s.rfind("\n    //", 0, idx)
-            if comment_start != -1:
-                old_section = s[comment_start+1:end+5]
-                s = s[:comment_start+1] + "\n" + new_block + s[end+5:]
-                print("  Replaced (fallback) fixed-ARGB with HSV hue-based")
+    # Find the matching closing brace by counting braces
+    depth = 0
+    end = idx
+    for i in range(idx, len(s)):
+        if s[i] == '{':
+            depth += 1
+        elif s[i] == '}':
+            depth -= 1
+            if depth == 0:
+                end = i + 1
+                break
+    # Also remove the UMBRA_VIOLET + UMBRA_BLUE_SET constants + comment before the method
+    # Find the start of the comment block before umbraRemapBlue
+    comment_start = s.rfind("\n    //", 0, idx)
+    if comment_start == -1:
+        comment_start = idx
+    else:
+        comment_start += 1  # skip the newline
 
-# 2. Update umbraRemapCurrentColors to pass the key name for exclusion
-old_remap = '''    private static void umbraRemapCurrentColors() {
-        // Safety net: remap any Telegram-blue in currentColors to #7A5CFF.
-        for (int i = 0; i < currentColors.size(); i++) {
-            int key = currentColors.keyAt(i);
-            int val = currentColors.valueAt(i);
-            int remapped = umbraRemapBlue(val);
-            if (remapped != val) {
-                currentColors.put(key, remapped);
-            }
-        }
-    }'''
-
-new_remap = '''    private static void umbraRemapCurrentColors() {
-        // HSV hue-based remap with key-name exclusions.
-        for (int i = 0; i < currentColors.size(); i++) {
-            int key = currentColors.keyAt(i);
-            int val = currentColors.valueAt(i);
-            // Exclude avatar, chart, verified, and multicolor icon keys
-            String keyStr = null;
-            if (key < colorKeysStringMap != null) {
-                // colorKeysStringMap may not be accessible here; use fallback:
-            }
-            int remapped = umbraRemapBlue(val);
-            if (remapped != val) {
-                currentColors.put(key, remapped);
-            }
-        }
-    }'''
-
-# Actually, the key-name exclusion needs access to the key→string map.
-# Simpler: the hue check alone excludes non-blue colors (avatars are not blue).
-# So keep the original umbraRemapCurrentColors — it's fine with the HSV check.
-# Don't change it.
+    # Remove from comment_start to end, insert new_method
+    s = s[:comment_start] + new_method + s[end:]
 
 if s != orig:
     open(theme, "w", encoding="utf-8").write(s)
-    print("  Theme.java: HSV hue-based remap installed")
+    print("  Theme.java: replaced umbraRemapBlue with HSV hue-based version")
+    print("  (removed UMBRA_VIOLET + UMBRA_BLUE_SET constants, kept call sites)")
+else:
+    print("  WARNING: no changes made")
 
-print("\n34_accent_hue_remap: fixed-ARGB allowlist -> HSV hue-based remap")
+print("\n34_accent_hue_remap: HSV hue-based remap installed")
 print("  Rule: hue ∈ [200°,245°] AND sat ≥ 0.30 AND val ≥ 0.20 → shift to 252° (#7A5CFF)")
-print("  Applied in both umbraRemapCurrentColors() and getColor()/getDefaultColor()")
