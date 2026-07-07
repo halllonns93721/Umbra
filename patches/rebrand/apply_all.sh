@@ -226,7 +226,16 @@ echo
 echo ">>> 48 — Settings row: eclipse icon + 'Настройки Umbra' label"
 python3 "$PATCH_DIR/48_settings_row_icon.py" "$SRC"
 
+
+echo
+echo ">>> 49 — Text overlap: force TITLE setSingleLine(true) (not just setMaxLines)"
+python3 "$PATCH_DIR/49_text_overlap_title_fix.py" "$SRC"
+
+echo
+echo ">>> 50 — Settings icon: ic_umbra_settings eclipse (not blue gear)"
+python3 "$PATCH_DIR/50_settings_icon_eclipse.py" "$SRC"
+
 echo
 echo "============================================"
-echo "  STEP 0.8.1-fix12 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix13 rebrand hotfix applied."
 echo "============================================"
