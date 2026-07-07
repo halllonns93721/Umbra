@@ -182,7 +182,24 @@ echo
 echo ">>> 38 — Intro logo: feathered transparent PNG (no square border)"
 python3 "$PATCH_DIR/38_intro_logo_feathered.py" "$SRC" "$BUILDKIT"
 
+
+echo
+echo ">>> 39 — PhotoViewer 3-dot menu: theme to Umbra violet"
+python3 "$PATCH_DIR/39_photoviewer_menu.py" "$SRC"
+
+echo
+echo ">>> 40 — Notification icon: Umbra crescent (ic_stat_umbra)"
+python3 "$PATCH_DIR/40_notification_icon.py" "$SRC"
+
+echo
+echo ">>> 41 — Remove ALL non-Umbra icons from selector"
+python3 "$PATCH_DIR/41_remove_legacy_icons.py" "$SRC"
+
+echo
+echo ">>> 42 — Text overlap FINAL: ConfigCellTextCheck multiline=false"
+python3 "$PATCH_DIR/42_text_overlap_final.py" "$SRC"
+
 echo
 echo "============================================"
-echo "  STEP 0.8.1-fix8 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix9 rebrand hotfix applied."
 echo "============================================"
