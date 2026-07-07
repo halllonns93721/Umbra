@@ -54,13 +54,8 @@ for d in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi', 'xxxhdpi']:
         os.remove(dst_webp)
         print(f"  drawable-{d}: deleted msg_settings.webp (no crescent at this density)")
 
-# Also overwrite msg_settings_old, msg_settings_ny_solar etc. if they exist
-for suffix in ['_old', '_14_solar', '_hw_solar', '_ny_solar']:
-    for d in ['mdpi', 'hdpi', 'xhdpi', 'xxhdpi']:
-        f = os.path.join(SRC, "TMessagesProj", "src", "main", "res", f"drawable-{d}", f"msg_settings{suffix}.webp")
-        if os.path.exists(f):
-            os.remove(f)
-            print(f"  drawable-{d}: deleted msg_settings{suffix}.webp")
+# DO NOT delete msg_settings_old/solar variants — SolarIcons.kt references them.
+# Only overwrite the main msg_settings resource.
 
 # 2. Restore ProfileActivity line to R.drawable.msg_settings (int resId overload)
 profile = os.path.join(SRC, "TMessagesProj", "src", "main", "java", "org", "telegram", "ui", "ProfileActivity.java")
