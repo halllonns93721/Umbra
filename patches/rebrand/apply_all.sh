@@ -248,7 +248,16 @@ echo
 echo ">>> 53 — Icon selector: uniform dark tile + rounded clip"
 python3 "$PATCH_DIR/53_icon_selector_uniform.py" "$SRC"
 
+
+echo
+echo ">>> 54 — Settings icon: overwrite msg_settings.webp with crescent (SIMPLEST)"
+python3 "$PATCH_DIR/54_settings_icon_overwrite.py" "$SRC"
+
+echo
+echo ">>> 55 — Icon selector: render foreground-only (no inner squares)"
+python3 "$PATCH_DIR/55_icon_selector_foreground.py" "$SRC"
+
 echo
 echo "============================================"
-echo "  STEP 0.8.1-fix14 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix15 rebrand hotfix applied."
 echo "============================================"
