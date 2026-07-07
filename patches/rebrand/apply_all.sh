@@ -235,7 +235,20 @@ echo
 echo ">>> 50 — Settings icon: ic_umbra_settings eclipse (not blue gear)"
 python3 "$PATCH_DIR/50_settings_icon_eclipse.py" "$SRC"
 
+
+echo
+echo ">>> 51 — Text overlap FINAL: TITLE setSingleLine at method END + revert subtitle clamp"
+python3 "$PATCH_DIR/51_text_overlap_final.py" "$SRC"
+
+echo
+echo ">>> 52 — Settings icon: Drawable overload (clears color filter -> full-color eclipse)"
+python3 "$PATCH_DIR/52_settings_icon_drawable.py" "$SRC"
+
+echo
+echo ">>> 53 — Icon selector: uniform dark tile + rounded clip"
+python3 "$PATCH_DIR/53_icon_selector_uniform.py" "$SRC"
+
 echo
 echo "============================================"
-echo "  STEP 0.8.1-fix13 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix14 rebrand hotfix applied."
 echo "============================================"
