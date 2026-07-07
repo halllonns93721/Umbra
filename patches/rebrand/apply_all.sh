@@ -124,8 +124,12 @@ echo ">>> 27 — Text overlap fix2: force title single-line + ellipsize"
 python3 "$PATCH_DIR/27_text_overlap_fix2.py" "$SRC"
 
 echo
+echo ">>> 28 — Intro NPE fix: null guard on logoDrawable.setColorFilter"
+python3 "$PATCH_DIR/28_intro_npe_fix.py" "$SRC"
+
+echo
 echo "============================================"
-echo "  STEP 0.8.1-fix5 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix6 rebrand hotfix applied."
 echo "============================================"
 echo
 echo "What this build now does on FIRST LAUNCH (fresh install):"
