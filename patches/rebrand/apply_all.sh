@@ -199,7 +199,12 @@ echo
 echo ">>> 42 — Text overlap FINAL: ConfigCellTextCheck multiline=false"
 python3 "$PATCH_DIR/42_text_overlap_final.py" "$SRC"
 
+
+echo
+echo ">>> 43 — Remove 'keep app data' checkbox (hasFragileUserData=false)"
+python3 "$PATCH_DIR/43_remove_keep_data.py" "$SRC"
+
 echo
 echo "============================================"
-echo "  STEP 0.8.1-fix9 rebrand hotfix applied."
+echo "  STEP 0.8.1-fix10 rebrand hotfix applied."
 echo "============================================"
