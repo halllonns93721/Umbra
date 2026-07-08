@@ -123,6 +123,11 @@ echo
 echo ">>> 27 — Text overlap fix2: force title single-line + ellipsize"
 python3 "$PATCH_DIR/27_text_overlap_fix2.py" "$SRC"
 
+
+echo
+echo ">>> 56 — DIAGNOSTIC: change settings-row icon to msg_calls (phone)"
+python3 "$PATCH_DIR/56_diagnostic_icon.py" "$SRC"
+
 echo
 echo ">>> 28 — Intro NPE fix: null guard on logoDrawable.setColorFilter"
 python3 "$PATCH_DIR/28_intro_npe_fix.py" "$SRC"
