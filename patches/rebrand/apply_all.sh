@@ -218,9 +218,6 @@ echo
 echo ">>> 45 — Notification icon fix: regex getNotificationIconResId + overwrite notification.webp"
 python3 "$PATCH_DIR/45_notification_icon_fix.py" "$SRC"
 
-echo
-echo ">>> 46 — Text overlap: shorten RU title + Toast instrumentation"
-python3 "$PATCH_DIR/46_text_overlap_shorten.py" "$SRC"
 
 
 echo

@@ -67,12 +67,14 @@ cctc = os.path.join(SRC, "TMessagesProj", "src", "main", "java", "tw", "nekomimi
 if os.path.exists(cctc):
     s = open(cctc, encoding="utf-8").read()
     orig = s
-    # Remove the UMBRA_TOAST_SHOWN field
-    s = re.sub(r'\n\s*private static boolean UMBRA_TOAST_SHOWN = false;', '', s)
-    # Remove the Toast block in onBindViewHolder
-    s = re.sub(r'\n\s*// Umbra instrumentation: reveal the actual cell class\n\s*if \(title != null && title\.toString\(\)\.contains\("Листать"\) && !UMBRA_TOAST_SHOWN\) \{[^}]*\}\n', '', s, flags=re.DOTALL)
-    # Remove Toast import if it was added
-    s = s.replace('import android.widget.Toast;\n', '')
+    # Remove UMBRA_TOAST_SHOWN field
+    s = s.replace('    private static boolean UMBRA_TOAST_SHOWN = false;', '')
+    # Remove Toast import
+    s = s.replace('import android.widget.Toast;', '')
+    # Remove the Toast instrumentation block (robust regex)
+    s = re.sub(r'\n\s*// Umbra instrumentation.*?UMBRA_TOAST_SHOWN.*?\}', '', s, flags=re.DOTALL)
+    # Remove any remaining Toast references
+    s = re.sub(r'\n\s*if \(title != null.*?UMBRA_TOAST_SHOWN.*?\}', '', s, flags=re.DOTALL)
     if s != orig:
         open(cctc, "w", encoding="utf-8").write(s)
         changed += 1
