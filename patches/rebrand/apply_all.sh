@@ -9,66 +9,41 @@ echo "============================================"
 echo "  Applying Umbra rebrand patches to: $SRC"
 echo "============================================"
 
-for step in \
-  "01_app_name" \
-  "02_package_id" \
-  "03_install_icons" \
-  "04_manifest" \
-  "05_notification_icon" \
-  "06_about" \
-  "07_default_theme" \
-  "08_icon_switcher" \
-  "09_app_name_fix" \
-  "10_download_path" \
-  "11_login_logo" \
-  "12_fcm" \
-  "13_global_accent" \
-  "14_intro" \
-  "15_icon_switcher" \
-  "16_manifest_icons" \
-  "17_global_accent_fix" \
-  "18_intro_fix" \
-  "19_base_theme_keys" \
-  "20_intro_logo_fix" \
-  "21_adaptive_icon_bg" \
-  "22_icon_previews_fix" \
-  "24_accent_safety_net" \
-  "25_intro_imagespan_fix" \
-  "26_icon_preview_real" \
-  "27_text_overlap_fix2" \
-  "28_intro_npe_fix" \
-  "29_accent_currentcolors" \
-  "30_icon_selector_real" \
-  "31_text_overlap_fix3" \
-  "33_intro_title" \
-  "34_accent_hue_remap" \
-  "35_icon_selector_flat" \
-  "37_intro_title_code" \
-  "38_intro_logo_feathered" \
-  "39_photoviewer_menu" \
-  "40_notification_icon" \
-  "41_remove_legacy_icons" \
-  "42_text_overlap_final" \
-  "43_remove_keep_data" \
-  "44_photoviewer_menu_fix" \
-  "45_notification_icon_fix" \
-  "47_text_overlap_real_fix" \
-  "49_text_overlap_title_fix" \
-  "51_text_overlap_final" \
-  "53_icon_selector_uniform" \
-  "55_icon_selector_foreground" \
-  "57_settings_icon_real" \
-  "58_cleanup" \
-  "59_icon_selector_fg_uniform" \
-  "60_cleanup_final" \
-; do
-  script="$PATCH_DIR/${step}.py"
+run_step() {
+  local step="$1"
+  local script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
     echo
     echo ">>> $step"
-    python3 "$script" "$SRC" "$BUILDKIT" 2>/dev/null || python3 "$script" "$SRC" 2>/dev/null || true
+    python3 "$script" "$@" 2>/dev/null || true
   fi
+}
+
+# Scripts that take only SRC
+for step in \
+  01_app_name 02_package_id 04_manifest 05_notification_icon 06_about \
+  07_default_theme 08_icon_switcher 09_app_name_fix 10_download_path \
+  11_login_logo 13_global_accent 14_intro 15_icon_switcher \
+  16_manifest_icons 17_global_accent_fix 18_intro_fix 19_base_theme_keys \
+  20_intro_logo_fix 22_icon_previews_fix 24_accent_safety_net \
+  25_intro_imagespan_fix 26_icon_preview_real 27_text_overlap_fix2 \
+  28_intro_npe_fix 29_accent_currentcolors 30_icon_selector_real \
+  31_text_overlap_fix3 33_intro_title 34_accent_hue_remap \
+  35_icon_selector_flat 37_intro_title_code 39_photoviewer_menu \
+  40_notification_icon 41_remove_legacy_icons 42_text_overlap_final \
+  43_remove_keep_data 44_photoviewer_menu_fix 45_notification_icon_fix \
+  47_text_overlap_real_fix 49_text_overlap_title_fix 51_text_overlap_final \
+  53_icon_selector_uniform 55_icon_selector_foreground 57_settings_icon_real \
+  58_cleanup 59_icon_selector_fg_uniform 60_cleanup_final \
+; do
+  run_step "$step" "$SRC"
 done
+
+# Scripts that take SRC + BUILDKIT (or ICONS)
+run_step 03_install_icons "$SRC" "$ICONS"
+run_step 12_fcm "$SRC" "$BUILDKIT"
+run_step 21_adaptive_icon_bg "$SRC" "$BUILDKIT"
+run_step 38_intro_logo_feathered "$SRC" "$BUILDKIT"
 
 echo
 echo "============================================"
