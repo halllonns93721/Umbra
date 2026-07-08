@@ -80,7 +80,7 @@ jobs:
           path: extera-src
           submodules: recursive
           fetch-depth: 1
-          clean: false
+          clean: true
 
       - name: Record resolved SHA
         id: sha
@@ -312,16 +312,6 @@ jobs:
           chmod 600 "$LP"
           echo "Wrote TELEGRAM_APP_ID/HASH to $LP (values redacted)."
           echo "Signing mode: ${{ steps.ks.outputs.mode }}" >> "$GITHUB_STEP_SUMMARY"
-
-      - name: "Reset NagramX tree (patch idempotency with clean: false)"
-        working-directory: extera-src
-        run: |
-          # With clean: false the workspace persists between runs. Reset tracked
-          # files to HEAD (undo prior patches) and remove untracked non-ignored
-          # files (prior icon assets). Gitignored dirs (.gradle/, build/) are
-          # preserved so Gradle/cmake caches persist.
-          git checkout .
-          git clean -fd
 
       - name: Apply Umbra rebrand patches
         run: |

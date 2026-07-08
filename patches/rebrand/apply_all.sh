@@ -7,19 +7,11 @@ BUILDKIT="$(cd "$PATCH_DIR/../.." && pwd)"
 
 echo "============================================"
 echo "  Applying Umbra rebrand patches to: $SRC"
+echo "  ICONS=$ICONS"
+echo "  BUILDKIT=$BUILDKIT"
 echo "============================================"
 
-run_step() {
-  local step="$1"
-  local script="$PATCH_DIR/${step}.py"
-  if [ -f "$script" ]; then
-    echo
-    echo ">>> $step"
-    python3 "$script" "$@" 2>/dev/null || true
-  fi
-}
-
-# Scripts that take only SRC
+# Scripts that take only SRC (1 arg)
 for step in \
   01_app_name 02_package_id 04_manifest 05_notification_icon 06_about \
   07_default_theme 08_icon_switcher 09_app_name_fix 10_download_path \
@@ -36,16 +28,32 @@ for step in \
   53_icon_selector_uniform 55_icon_selector_foreground 57_settings_icon_real \
   58_cleanup 59_icon_selector_fg_uniform 60_cleanup_final \
 ; do
-  run_step "$step" "$SRC"
+  script="$PATCH_DIR/${step}.py"
+  if [ -f "$script" ]; then
+    echo
+    echo ">>> $step"
+    python3 "$script" "$SRC" || true
+  fi
 done
 
-# Scripts that take SRC + BUILDKIT (or ICONS)
-run_step 03_install_icons "$SRC" "$ICONS"
-run_step 12_fcm "$SRC" "$BUILDKIT"
-run_step 21_adaptive_icon_bg "$SRC" "$BUILDKIT"
-run_step 38_intro_logo_feathered "$SRC" "$BUILDKIT"
+# Scripts that take SRC + extra arg (2 args)
+for pair in \
+  "03_install_icons $ICONS" \
+  "12_fcm $BUILDKIT" \
+  "21_adaptive_icon_bg $BUILDKIT" \
+  "38_intro_logo_feathered $BUILDKIT" \
+; do
+  step=$(echo "$pair" | cut -d' ' -f1)
+  arg2=$(echo "$pair" | cut -d' ' -f2)
+  script="$PATCH_DIR/${step}.py"
+  if [ -f "$script" ]; then
+    echo
+    echo ">>> $step"
+    python3 "$script" "$SRC" "$arg2" || true
+  fi
+done
 
 echo
 echo "============================================"
-echo "  STEP 0.8.1-fix18 rebrand applied."
+echo "  STEP 0.8.1-fix19 rebrand applied."
 echo "============================================"
