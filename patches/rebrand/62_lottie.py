@@ -109,7 +109,7 @@ if os.path.exists(intro):
     if 'import com.airbnb.lottie.LottieAnimationView;' not in s:
         s = s.replace(
             'import android.view.Gravity;',
-            'import android.view.Gravity;\nimport com.airbnb.lottie.LottieAnimationView;\nimport com.airbnb.lottie.LottieDrawable;\nimport org.telegram.umbra.UmbraIconHelper;',
+            'import android.view.Gravity;\nimport com.airbnb.lottie.LottieAnimationView;\nimport com.airbnb.lottie.ImageAssetDelegate;\nimport com.airbnb.lottie.LottieImageAsset;\nimport org.telegram.umbra.UmbraIconHelper;',
             1
         )
 
@@ -139,7 +139,7 @@ if os.path.exists(intro):
             // Supply the currently selected app icon as the "app_icon" image asset
             final android.graphics.Bitmap iconBitmap = UmbraIconHelper.getSelectedIconBitmap();
             if (iconBitmap != null) {
-                eclipseLogo.setImageAssetDelegate(new com.airbnb.lottie.LottieImageAssetDelegate() {
+                eclipseLogo.setImageAssetDelegate(new com.airbnb.lottie.ImageAssetDelegate() {
                     @Override
                     public Bitmap fetchBitmap(com.airbnb.lottie.LottieImageAsset asset) {
                         return iconBitmap;
@@ -171,7 +171,7 @@ if os.path.exists(intro):
             eclipseLogo.playAnimation();
             final android.graphics.Bitmap iconBitmap = UmbraIconHelper.getSelectedIconBitmap();
             if (iconBitmap != null) {
-                eclipseLogo.setImageAssetDelegate(new com.airbnb.lottie.LottieImageAssetDelegate() {
+                eclipseLogo.setImageAssetDelegate(new com.airbnb.lottie.ImageAssetDelegate() {
                     @Override
                     public Bitmap fetchBitmap(com.airbnb.lottie.LottieImageAsset asset) {
                         return iconBitmap;
@@ -224,11 +224,11 @@ if os.path.exists(login):
         new = '''umbraLoginLogo = new LottieAnimationView(context);
             umbraLoginLogo.setAnimation(R.raw.eclipse_login);
             umbraLoginLogo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            umbraLoginLogo.setRepeatCount(LottieDrawable.INFINITE);
+            umbraLoginLogo.setRepeatCount(-1);
             umbraLoginLogo.playAnimation();
             final android.graphics.Bitmap loginIconBitmap = UmbraIconHelper.getSelectedIconBitmap();
             if (loginIconBitmap != null) {
-                umbraLoginLogo.setImageAssetDelegate(new com.airbnb.lottie.LottieImageAssetDelegate() {
+                umbraLoginLogo.setImageAssetDelegate(new com.airbnb.lottie.ImageAssetDelegate() {
                     @Override
                     public Bitmap fetchBitmap(com.airbnb.lottie.LottieImageAsset asset) {
                         return loginIconBitmap;
