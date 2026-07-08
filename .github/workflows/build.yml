@@ -453,13 +453,6 @@ jobs:
           keytool -list -v -keystore TMessagesProj/release.keystore \
             -storepass "$KS_PASS" -alias "$KS_ALIAS" | grep -i "SHA256:"
 
-      - name: Clean build (force full recompilation — diagnostic)
-        working-directory: extera-src
-        run: |
-          export PATH=/usr/bin:$PATH
-          chmod +x ./gradlew
-          ./gradlew clean --no-daemon || true
-
       - name: Build arm64-v8a release
         id: build
         env:
