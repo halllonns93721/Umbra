@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Umbra splash animated icon (Android 12+ SplashScreen windowSplashScreenAnimatedIcon).
+
+  A clean eclipse on a transparent background (NO opaque #0E0E12 tile). Animated:
+  scale 0.86 -> 1.04 -> 1.0, alpha 0 -> 1, rotation -3 -> 0 (mirrors eclipse_intro.json).
+  The system SplashScreen plays this AVD during the loading phase. The transparent
+  background means the eclipse floats on the windowSplashScreenBackground with NO tile/rim.
+-->
+<animated-vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:drawable="@drawable/umbra_splash_eclipse_vector">
+    <target android:name="eclipseGroup">
+        <aapt:attr name="android:animation">
+            <set>
+                <!-- alpha 0 -> 1 (fade in, 0-300ms) -->
+                <objectAnimator
+                    android:propertyName="alpha"
+                    android:duration="300"
+                    android:startOffset="0"
+                    android:valueFrom="0"
+                    android:valueTo="1"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <!-- scaleX 0.86 -> 1.04 (0-600ms) -> 1.0 (600-1000ms) -->
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:duration="600"
+                    android:startOffset="0"
+                    android:valueFrom="0.86"
+                    android:valueTo="1.04"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleX"
+                    android:duration="400"
+                    android:startOffset="600"
+                    android:valueFrom="1.04"
+                    android:valueTo="1.0"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <!-- scaleY 0.86 -> 1.04 (0-600ms) -> 1.0 (600-1000ms) -->
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:duration="600"
+                    android:startOffset="0"
+                    android:valueFrom="0.86"
+                    android:valueTo="1.04"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <objectAnimator
+                    android:propertyName="scaleY"
+                    android:duration="400"
+                    android:startOffset="600"
+                    android:valueFrom="1.04"
+                    android:valueTo="1.0"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+                <!-- rotation -3 -> 0 (0-500ms) -->
+                <objectAnimator
+                    android:propertyName="rotation"
+                    android:duration="500"
+                    android:startOffset="0"
+                    android:valueFrom="-3"
+                    android:valueTo="0"
+                    android:interpolator="@android:interpolator/fast_out_slow_in" />
+            </set>
+        </aapt:attr>
+    </target>
+</animated-vector>

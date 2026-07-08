@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Umbra splash eclipse VECTOR (the static art behind the AVD).
+  A clean eclipse: dark moon disk + violet corona crescent, on TRANSPARENT bg.
+  No opaque #0E0E12 tile. Used by umbra_splash_eclipse_anim.xml (AVD).
+-->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:name="eclipseGroup"
+        android:pivotX="54"
+        android:pivotY="54">
+        <!-- Corona glow: a soft violet ring behind the moon -->
+        <path
+            android:name="corona"
+            android:fillColor="#7A5CFF"
+            android:fillAlpha="0.35"
+            android:pathData="M54,18 C72,18 84,32 84,50 C84,68 70,82 54,82 C42,82 32,74 28,62 C34,68 44,70 52,66 C62,61 66,50 62,40 C59,33 53,29 46,29 C50,22 58,18 54,18 Z" />
+        <!-- Moon disk: dark sphere -->
+        <path
+            android:name="moon"
+            android:fillColor="#15171F"
+            android:pathData="M54,24 C66,24 76,34 76,46 C76,58 66,68 54,68 C42,68 32,58 32,46 C32,34 42,24 54,24 Z" />
+        <!-- Moon rim highlight (subtle) -->
+        <path
+            android:name="rim"
+            android:fillColor="#2A2D3D"
+            android:fillAlpha="0.6"
+            android:pathData="M54,26 C64,26 72,34 72,44 C72,45 72,46 71,47 C70,37 62,30 54,30 C46,30 38,37 37,47 C36,46 36,45 36,44 C36,34 44,26 54,26 Z" />
+        <!-- Corona bright crescent (violet, right side) -->
+        <path
+            android:name="crescent"
+            android:fillColor="#B9A7FF"
+            android:fillAlpha="0.8"
+            android:pathData="M62,40 C66,50 62,61 52,66 C50,67 48,67 46,67 C53,63 57,55 56,46 C55,38 50,32 43,30 C50,28 58,32 62,40 Z" />
+    </group>
+</vector>
