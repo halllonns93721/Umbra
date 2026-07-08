@@ -262,6 +262,20 @@ echo
 echo ">>> 55 — Icon selector: render foreground-only (no inner squares)"
 python3 "$PATCH_DIR/55_icon_selector_foreground.py" "$SRC"
 
+
+echo
+echo ">>> 57 — Settings icon REAL fix: SettingsActivity:731 blue gear -> violet eclipse"
+python3 "$PATCH_DIR/57_settings_icon_real.py" "$SRC"
+
+
+echo
+echo ">>> 58 — Cleanup: revert dead ProfileActivity edits + remove debug"
+python3 "$PATCH_DIR/58_cleanup.py" "$SRC"
+
+echo
+echo ">>> 59 — Icon selector: re-assert uniform dark tile + rounded clip"
+python3 "$PATCH_DIR/59_icon_selector_fg_uniform.py" "$SRC"
+
 echo
 echo "============================================"
 echo "  STEP 0.8.1-fix15 rebrand hotfix applied."
