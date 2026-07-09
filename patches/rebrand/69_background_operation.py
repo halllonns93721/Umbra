@@ -117,7 +117,7 @@ public class UmbraBackgroundActivity extends BaseFragment implements RecyclerLis
         actionBar.setBackButtonImage(R.drawable.ic_ab_back);
         actionBar.setAllowOverlayTitle(true);
         actionBar.setTitle("Background operation");
-        actionBar.setActionBarMenuOnItemClick((id) -> { if (id == -1) finishFragment(); });
+        actionBar.setActionBarMenuOnItemClick(new ActionBar.ActionBarMenuOnItemClick() { @Override public void onItemClick(int id) { if (id == -1) finishFragment(); } });
 
         fragmentView = new FrameLayout(context);
         FrameLayout frameLayout = (FrameLayout) fragmentView;
@@ -253,6 +253,11 @@ public class UmbraBackgroundActivity extends BaseFragment implements RecyclerLis
         }
 
         @Override
+        public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            return true;
+        }
+
+        @Override
         public int getItemCount() {
             return rowCount;
         }
@@ -284,14 +289,14 @@ public class UmbraBackgroundActivity extends BaseFragment implements RecyclerLis
             SharedPreferences prefs = MessagesController.getGlobalNotificationsSettings();
             if (position == rowKeepAlive) {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
-                cell.setTextAndCheck("Keep running in background",
-                        "Keeps a foreground service alive so Umbra reliably receives messages and calls in the background. Recommended on aggressive OEMs (HiOS).",
-                        prefs.getBoolean("pushService", false), true);
+                cell.setTextAndValueAndCheck("Keep running in background",
+                        "Keeps a foreground service alive so Umbra reliably receives messages and calls in the background.",
+                        prefs.getBoolean("pushService", false), true, true);
             } else if (position == rowDiscreetNotification) {
                 TextCheckCell cell = (TextCheckCell) holder.itemView;
-                cell.setTextAndCheck("Discreet service notification",
-                        "Minimal, silent, brand-styled notification (no sound, no revealing text). A foreground service must show a visible notification on modern Android.",
-                        prefs.getBoolean("umbraDiscreetNotification", false), true);
+                cell.setTextAndValueAndCheck("Discreet service notification",
+                        "Minimal, silent, brand-styled notification (no sound, no revealing text).",
+                        prefs.getBoolean("umbraDiscreetNotification", false), true, true);
             } else if (position == rowBatteryOptimization) {
                 TextSettingsCell cell = (TextSettingsCell) holder.itemView;
                 boolean ignoring = isIgnoringBatteryOptimizations();
