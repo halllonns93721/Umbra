@@ -27,7 +27,7 @@ for step in \
   47_text_overlap_real_fix 49_text_overlap_title_fix 51_text_overlap_final \
   53_icon_selector_uniform 55_icon_selector_foreground 57_settings_icon_real \
   58_cleanup 59_icon_selector_fg_uniform 60_cleanup_final 62_lottie 63_lottie_clean \
-  64_loading_anim_clean \
+  64_loading_anim_clean 65_single_animated_logo \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
