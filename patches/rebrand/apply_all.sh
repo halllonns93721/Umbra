@@ -29,7 +29,7 @@ for step in \
   58_cleanup 59_icon_selector_fg_uniform 60_cleanup_final 62_lottie 63_lottie_clean \
   64_loading_anim_clean 65_single_animated_logo 66_intro_play_once_and_deblack \
   67_clean_alpha_edge 68_true_dematte 69_background_operation \
-  70_settings_l10n_cleanup \
+  70_settings_l10n_cleanup 71_l10n_fix_v2 \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
