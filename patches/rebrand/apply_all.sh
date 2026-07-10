@@ -30,8 +30,7 @@ for step in \
   64_loading_anim_clean 65_single_animated_logo 66_intro_play_once_and_deblack \
   67_clean_alpha_edge 68_true_dematte 69_background_operation \
   70_settings_l10n_cleanup 71_l10n_fix_v2 72_settings_title_multiline \
-  73_settings_title_multiline_fix 74_settings_cell_geometry \
-  75_settings_cell_geometry_v2 \
+  73_settings_title_multiline_fix 76_settings_title_singleline_restore \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
