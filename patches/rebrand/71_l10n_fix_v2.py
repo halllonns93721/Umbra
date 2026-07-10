@@ -122,7 +122,6 @@ if os.path.exists(neko_settings):
 # ---------------------------------------------------------------- 4. Full brand-token sweep in ALL locale string files
 brand_patterns = [
     ('Nagram X', 'Umbra'),
-    ('NagramX', 'Umbra'),
     ('Nagram Channel', 'Umbra Channel'),
     ('N-Settings', 'Umbra settings'),
     ('Настройки N', 'Настройки Umbra'),
