@@ -31,6 +31,7 @@ for step in \
   67_clean_alpha_edge 68_true_dematte 69_background_operation \
   70_settings_l10n_cleanup 71_l10n_fix_v2 72_settings_title_multiline \
   73_settings_title_multiline_fix 76_settings_title_singleline_restore \
+  77_settings_title_overflow_fix \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
