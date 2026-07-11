@@ -103,8 +103,10 @@ if os.path.exists(cell_file):
             changed += 1
             print("  Added BUG 1 instrumentation (UMBRA_W log + Toast for 'деликатный контент')")
 
-            # Add the static guard field
-            if "umbraInstrumented" not in s:
+            # Add the static guard field BEFORE the instrumentation uses it.
+            # Must check for the FULL declaration (not just the token) because the instrumentation
+            # block already contains the token name.
+            if "private static boolean umbraInstrumented" not in s:
                 s = s.replace(
                     "private boolean isMultiline;",
                     "private boolean isMultiline;\n    private static boolean umbraInstrumented = false; // Umbra STEP 78: one-shot BUG 1 instrumentation"
