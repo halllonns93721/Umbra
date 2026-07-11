@@ -53,12 +53,12 @@ if os.path.exists(cell_file):
 
     # BUG 2 FIX: In setTextAndCheck (subtitle-less, isNekoCell=true), setMaxLines(0) means
     # UNLIMITED lines — 3+ line titles overflow the cell. Cap at 2 lines + ellipsize.
-    # Add at the VERY END of setTextAndCheck (after setWillNotDraw).
-    # The method ends with: setWillNotDraw(!divider);\n    }\n\n    public void setTextAndCheck(CharSequence text, boolean checked, boolean divider) {
+    # Add at the VERY END of setTextAndCheck (the 4-arg version with isNekoCell).
+    # The method ends with: setWillNotDraw(!divider);\n    }\n\n    public void setTextAndValue
     old_end = """        setWillNotDraw(!divider);
     }
 
-    public void setTextAndCheck(CharSequence text, boolean checked, boolean divider) {"""
+    public void updateRTL() {"""
 
     new_end = """        setWillNotDraw(!divider);
         // Umbra STEP 77: cap subtitle-less title at 2 lines (fixes BUG 2: 3-line titles
@@ -70,7 +70,7 @@ if os.path.exists(cell_file):
         }
     }
 
-    public void setTextAndCheck(CharSequence text, boolean checked, boolean divider) {"""
+    public void updateRTL() {"""
 
     if old_end in s:
         s = s.replace(old_end, new_end, 1)
