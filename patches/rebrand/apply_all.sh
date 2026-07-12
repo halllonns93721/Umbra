@@ -32,6 +32,7 @@ for step in \
   70_settings_l10n_cleanup 71_l10n_fix_v2 72_settings_title_multiline \
   73_settings_title_multiline_fix 76_settings_title_singleline_restore \
   77_settings_title_overflow_fix 78_settings_overflow_fix_v2 \
+  79_settings_cells_final \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
