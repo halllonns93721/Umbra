@@ -33,7 +33,7 @@ for step in \
   73_settings_title_multiline_fix 76_settings_title_singleline_restore \
   77_settings_title_overflow_fix 78_settings_overflow_fix_v2 \
   79_settings_cells_final 80_background_row_wire \
-  81_bg_row_diagnostic \
+  81_bg_row_diagnostic 82_background_screen_l10n \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
