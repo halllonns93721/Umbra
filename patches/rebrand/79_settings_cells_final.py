@@ -181,6 +181,23 @@ if os.path.exists(tc_cell):
         changed += 1
         print("  TextCheckCell: removed UMBRA_W instrumentation block")
 
+    # Fix: the instrumentation removal may leave a dangling closing brace.
+    # The onMeasure method should end with exactly:  "        }\n    }\n" (else-block close + method close).
+    # Remove any extra closing braces between onMeasure and onTouchEvent.
+    s = s.replace(
+        """        }
+        }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {""",
+        """        }
+    }
+
+    @Override
+    public boolean onTouchEvent(MotionEvent event) {"""
+    )
+
     # Remove the umbraInstrumented field
     s = re.sub(r'\s*private static boolean umbraInstrumented = false;[^\n]*\n', '\n', s)
 
