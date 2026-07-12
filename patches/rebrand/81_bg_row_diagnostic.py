@@ -168,17 +168,22 @@ if os.path.exists(neko):
         open(neko, "w", encoding="utf-8").write(s)
 
 # Inject UMBRA_BUILD into build.gradle BuildConfig
+# Must go inside android { defaultConfig { } }, NOT inside dependencies { }
 build_gradle = os.path.join(SRC, "TMessagesProj", "build.gradle")
 if os.path.exists(build_gradle):
     s = open(build_gradle, encoding="utf-8").read()
     if 'UMBRA_BUILD' not in s:
-        # Add buildConfigField after the defaultConfig block
-        old = 'implementation "com.airbnb.android:lottie:6.5.0"'
+        # Find the defaultConfig block and add buildConfigField there
+        # The defaultConfig block contains applicationId
+        old = 'defaultConfig.applicationId = APP_PACKAGE'
         if old in s:
-            s = s.replace(old, old + '\n    buildConfigField "String", "UMBRA_BUILD", "\\"" + (System.getenv("GITHUB_SHA") ? System.getenv("GITHUB_SHA").take(7) : "local") + "-" + (System.getenv("GITHUB_RUN_NUMBER") ?: "0") + "\\""')
+            new = old + '\n        defaultConfig.buildConfigField "String", "UMBRA_BUILD", "\\"" + (System.getenv("GITHUB_SHA") ? System.getenv("GITHUB_SHA").take(7) : "local") + "-" + (System.getenv("GITHUB_RUN_NUMBER") ?: "0") + "\\""'
+            s = s.replace(old, new, 1)
             open(build_gradle, "w", encoding="utf-8").write(s)
             changed += 1
-            print("  build.gradle: added UMBRA_BUILD BuildConfig field")
+            print("  build.gradle: added UMBRA_BUILD BuildConfig field (in defaultConfig)")
+        else:
+            print("  WARNING: defaultConfig.applicationId not found in build.gradle")
 
 print(f"\n81_bg_row_diagnostic: {changed} changes")
 print("  1) getItemViewType: backgroundRow added to TYPE_TEXT (ROOT CAUSE — was TYPE_SHADOW)")
