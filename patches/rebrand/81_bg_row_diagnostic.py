@@ -91,8 +91,8 @@ if os.path.exists(neko):
             changed += 1
             print("  onBindViewHolder: added buildStampRow binding")
 
-    # Add getBuildSuffix() helper method
-    if 'getBuildSuffix' not in s:
+    # Add getBuildSuffix() helper method (on the outer class, not ListAdapter)
+    if 'private String getBuildSuffix()' not in s:
         helper = """
     private String getBuildSuffix() {
         try {
@@ -137,8 +137,8 @@ if os.path.exists(neko):
             changed += 1
             print("  Added UMBRA_BG diagnostic (one-shot Toast on screen open)")
 
-            # Add the static guard field
-            if 'umbraBgDiagnosed' not in s:
+            # Add the static guard field (guard on FULL declaration)
+            if 'private static boolean umbraBgDiagnosed' not in s:
                 s = s.replace(
                     'private int buildStampRow; // Umbra: build stamp',
                     'private int buildStampRow; // Umbra: build stamp\n    private static boolean umbraBgDiagnosed = false; // Umbra STEP 81 diagnostic',
@@ -146,7 +146,7 @@ if os.path.exists(neko):
                 )
 
     # Add bgBound diagnostic in onBindViewHolder
-    if 'bgBound' not in s:
+    if 'umbraBgBound = true' not in s:
         old_bind_bg = """                    } else if (position == backgroundRow) {
                         textCell.setTextAndIcon("Работа в фоне", R.drawable.msg_permissions_solar, true);"""
         new_bind_bg = """                    } else if (position == backgroundRow) {
@@ -154,8 +154,8 @@ if os.path.exists(neko):
                         umbraBgBound = true;"""
         if old_bind_bg in s:
             s = s.replace(old_bind_bg, new_bind_bg, 1)
-            # Add the field
-            if 'umbraBgBound' not in s:
+            # Add the field (guard on FULL declaration)
+            if 'private static boolean umbraBgBound' not in s:
                 s = s.replace(
                     'private static boolean umbraBgDiagnosed = false;',
                     'private static boolean umbraBgDiagnosed = false;\n    private static boolean umbraBgBound = false;',
