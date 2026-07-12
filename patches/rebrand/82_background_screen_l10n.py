@@ -90,23 +90,23 @@ if os.path.exists(activity):
     # Replace hardcoded English strings with getString(R.string.xxx)
     replacements = [
         ('actionBar.setTitle("Background operation");',
-         'actionBar.setTitle(getString(R.string.UmbraBgTitle));'),
+         'actionBar.setTitle(LocaleController.getString(R.string.UmbraBgTitle));'),
         ('cell.setTextAndValueAndCheck("Keep running in background",\n                        "Keeps a foreground service alive so Umbra reliably receives messages and calls in the background.",',
-         'cell.setTextAndValueAndCheck(getString(R.string.UmbraBgKeepRunning),\n                        getString(R.string.UmbraBgKeepRunningDesc),'),
+         'cell.setTextAndValueAndCheck(LocaleController.getString(R.string.UmbraBgKeepRunning),\n                        LocaleController.getString(R.string.UmbraBgKeepRunningDesc),'),
         ('cell.setTextAndValueAndCheck("Discreet service notification",\n                        "Minimal, silent, brand-styled notification (no sound, no revealing text).",',
-         'cell.setTextAndValueAndCheck(getString(R.string.UmbraBgDiscreetNotif),\n                        getString(R.string.UmbraBgDiscreetNotifDesc),'),
+         'cell.setTextAndValueAndCheck(LocaleController.getString(R.string.UmbraBgDiscreetNotif),\n                        LocaleController.getString(R.string.UmbraBgDiscreetNotifDesc),'),
         ('cell.setTextAndValue("Disable battery optimization", ignoring ? "Exempt" : "Tap to exempt", true);',
-         'cell.setTextAndValue(getString(R.string.UmbraBgBatteryOpt), ignoring ? getString(R.string.UmbraBgBatteryExempt) : getString(R.string.UmbraBgBatteryTapExempt), true);'),
+         'cell.setTextAndValue(LocaleController.getString(R.string.UmbraBgBatteryOpt), ignoring ? LocaleController.getString(R.string.UmbraBgBatteryExempt) : LocaleController.getString(R.string.UmbraBgBatteryTapExempt), true);'),
         ('cell.setTextAndValue("Auto-start (phone settings)", "Open OEM autostart screen", true);',
-         'cell.setTextAndValue(getString(R.string.UmbraBgAutostart), getString(R.string.UmbraBgAutostartOpen), true);'),
+         'cell.setTextAndValue(LocaleController.getString(R.string.UmbraBgAutostart), LocaleController.getString(R.string.UmbraBgAutostartOpen), true);'),
         ('sb.append("Keep-alive: ").append(keepAlive ? "ON" : "OFF").append("\\n");',
-         'sb.append(getString(R.string.UmbraBgStatus)).append(": ").append(keepAlive ? getString(R.string.UmbraBgKeepAliveOn) : getString(R.string.UmbraBgKeepAliveOff)).append("\\n");'),
+         'sb.append(LocaleController.getString(R.string.UmbraBgStatus)).append(": ").append(keepAlive ? LocaleController.getString(R.string.UmbraBgKeepAliveOn) : LocaleController.getString(R.string.UmbraBgKeepAliveOff)).append("\\n");'),
         ('sb.append("Battery exemption: ").append(ignoring ? "EXEMPT" : "NOT EXEMPT").append("\\n");',
-         'sb.append(getString(R.string.UmbraBgBatteryOpt)).append(": ").append(ignoring ? getString(R.string.UmbraBgBatteryExemptYes) : getString(R.string.UmbraBgBatteryExemptNo)).append("\\n");'),
+         'sb.append(LocaleController.getString(R.string.UmbraBgBatteryOpt)).append(": ").append(ignoring ? LocaleController.getString(R.string.UmbraBgBatteryExemptYes) : LocaleController.getString(R.string.UmbraBgBatteryExemptNo)).append("\\n");'),
         ('sb.append("Autostart: cannot be detected programmatically — open the OEM screen above and enable Umbra manually.");',
-         'sb.append(getString(R.string.UmbraBgAutostartHint));'),
+         'sb.append(LocaleController.getString(R.string.UmbraBgAutostartHint));'),
         ('cell.setTextAndValue("Status", sb.toString(), false);',
-         'cell.setTextAndValue(getString(R.string.UmbraBgStatus), sb.toString(), false);'),
+         'cell.setTextAndValue(LocaleController.getString(R.string.UmbraBgStatus), sb.toString(), false);'),
     ]
 
     for old, new in replacements:
