@@ -166,8 +166,17 @@ if os.path.exists(neko):
         changed += 1
         print("  Removed getBuildSuffix() method (no longer needed)")
 
-    if s != orig:
-        open(neko, "w", encoding="utf-8").write(s)
+    # Fix dangling brace from patch 81's UMBRA_BG diagnostic removal.
+    # The diagnostic block was inside updateRows(), and its removal left an extra '}'.
+    # Pattern: "nSettingsEndRow = addRow();\n        }\n            }\n" should be
+    #          "nSettingsEndRow = addRow();\n    }"
+    s = s.replace(
+        """        nSettingsEndRow = addRow();
+        }
+            }""",
+        """        nSettingsEndRow = addRow();
+    }"""
+    )
 
 print(f"\n82_background_screen_l10n: {changed} changes")
 print("  1) String resources: 16 keys in EN + RU (values/strings_nax.xml + values-ru-rRU/strings_nax.xml)")
