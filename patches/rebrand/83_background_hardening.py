@@ -227,6 +227,8 @@ if os.path.exists(activity):
         print("  Status block: live diagnostics (service running, push, connection)")
 
     # Add helper methods: isServiceRunning, hasPushService, getConnectionState
+    # Guard on the FULL method declaration, not just the token (the token already appears in
+    # the status block that calls these methods).
     helpers = '''
     private boolean isServiceRunning() {
         try {
@@ -266,7 +268,7 @@ if os.path.exists(activity):
 '''
 
     # Insert before the class closing brace
-    if 'isServiceRunning' not in s:
+    if 'private boolean isServiceRunning()' not in s:
         # Find the last closing brace of the class
         last_brace = s.rfind('}')
         if last_brace > 0:
