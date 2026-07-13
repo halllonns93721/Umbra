@@ -125,7 +125,7 @@ if os.path.exists(activity):
         // NONE resolved — show AlertDialog with manual steps (RU)
         android.util.Log.d("UmbraBg", "No autostart manager resolved — showing manual steps dialog");
         try {
-            new org.telegram.ui.ActionBar.AlertDialog(getContext(), 0)
+            new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), 0)
                 .setTitle("Автозапуск")
                 .setMessage("Откройте «Диспетчер телефона» (Phone Master) → «Автозапуск приложений» и включите Umbra.\\n\\nЛибо: Настройки → Приложения → Специальный доступ → Автозапуск.")
                 .setPositiveButton("Открыть настройки приложения", (d, w) -> {
@@ -137,6 +137,7 @@ if os.path.exists(activity):
                     } catch (Exception ignored) {}
                 })
                 .setNegativeButton("Закрыть", null)
+                .create()
                 .show();
         } catch (Exception ignored) {}
     }'''
@@ -214,10 +215,10 @@ if os.path.exists(activity):
                 sb.append(LocaleController.getString(R.string.UmbraBgAutostartHint));'''
 
     new_status = '''                sb.append(LocaleController.getString(R.string.UmbraBgStatus)).append(":\\n");
-                sb.append("  Фоновый сервис: ").append(isServiceRunning() ? "да" : "нет").append("\\n");
+                sb.append("  Фоновый сервис: ").append(UmbraBackgroundActivity.this.isServiceRunning() ? "да" : "нет").append("\\n");
                 sb.append("  ").append(LocaleController.getString(R.string.UmbraBgBatteryOpt)).append(": ").append(ignoring ? LocaleController.getString(R.string.UmbraBgBatteryExemptYes) : LocaleController.getString(R.string.UmbraBgBatteryExemptNo)).append("\\n");
-                sb.append("  Push-сервис: ").append(hasPushService() ? "да" : "нет").append("\\n");
-                sb.append("  Соединение: ").append(getConnectionState()).append("\\n");
+                sb.append("  Push-сервис: ").append(UmbraBackgroundActivity.this.hasPushService() ? "да" : "нет").append("\\n");
+                sb.append("  Соединение: ").append(UmbraBackgroundActivity.this.getConnectionState()).append("\\n");
                 sb.append(LocaleController.getString(R.string.UmbraBgAutostartHint));'''
 
     if old_status in s:
@@ -276,9 +277,10 @@ if os.path.exists(activity):
     # F) Fix truncated title+value rows (battery + autostart) — allow 2 lines
     old_battery_bind = '''cell.setTextAndValue(LocaleController.getString(R.string.UmbraBgBatteryOpt), ignoring ? LocaleController.getString(R.string.UmbraBgBatteryExempt) : LocaleController.getString(R.string.UmbraBgBatteryTapExempt), true);'''
     new_battery_bind = '''cell.setTextAndValue(LocaleController.getString(R.string.UmbraBgBatteryOpt), ignoring ? LocaleController.getString(R.string.UmbraBgBatteryExempt) : LocaleController.getString(R.string.UmbraBgBatteryTapExempt), true);
-                    ((TextSettingsCell) holder.itemView).getTextTextView().setSingleLine(false);
-                    ((TextSettingsCell) holder.itemView).getTextTextView().setMaxLines(2);
-                    ((TextSettingsCell) holder.itemView).getTextTextView().setEllipsize(android.text.TextUtils.TruncateAt.END);'''
+                    TextSettingsCell bgCell = (TextSettingsCell) holder.itemView;
+                    bgCell.getTextView().setSingleLine(false);
+                    bgCell.getTextView().setMaxLines(2);
+                    bgCell.getTextView().setEllipsize(android.text.TextUtils.TruncateAt.END);'''
 
     if old_battery_bind in s:
         s = s.replace(old_battery_bind, new_battery_bind, 1)
@@ -287,9 +289,10 @@ if os.path.exists(activity):
 
     old_autostart_bind = '''cell.setTextAndValue(LocaleController.getString(R.string.UmbraBgAutostart), LocaleController.getString(R.string.UmbraBgAutostartOpen), true);'''
     new_autostart_bind = '''cell.setTextAndValue(LocaleController.getString(R.string.UmbraBgAutostart), LocaleController.getString(R.string.UmbraBgAutostartOpen), true);
-                    ((TextSettingsCell) holder.itemView).getTextTextView().setSingleLine(false);
-                    ((TextSettingsCell) holder.itemView).getTextTextView().setMaxLines(2);
-                    ((TextSettingsCell) holder.itemView).getTextTextView().setEllipsize(android.text.TextUtils.TruncateAt.END);'''
+                    TextSettingsCell asCell = (TextSettingsCell) holder.itemView;
+                    asCell.getTextView().setSingleLine(false);
+                    asCell.getTextView().setMaxLines(2);
+                    asCell.getTextView().setEllipsize(android.text.TextUtils.TruncateAt.END);'''
 
     if old_autostart_bind in s:
         s = s.replace(old_autostart_bind, new_autostart_bind, 1)
