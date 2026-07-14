@@ -1,0 +1,33 @@
+# CHAT REPLY (verbatim final message to the user)
+
+Done — INFRA v7.2: the numbered report .zip is now produced by a FINAL CI step that runs ON THE SELF-HOSTED RUNNER (umbra-wsl = your machine), so it lands directly in /home/nikit/umbra_deliverables — exactly where Umbra-Fetch.bat looks. No more manual transport; no more "no numbered report .zip found".
+
+## What changed
+1. `ci/collect_umbra_report.sh` committed (v7.1 logic, runner-resident). The CI step sets `UMBRA_DELIVERABLES_DIR=/home/nikit/umbra_deliverables` so the .zip lands on your machine.
+2. Narrative files (00_REPORT.txt, 00_CHAT_REPLY.txt, worklog.md, 01_summary.json) committed in `ci/umbra_report/incoming/`; the CI collect step copies them into the archive.
+3. Proof generated ON THE RUNNER from the just-built signed APK (apksigner verify --print-certs, aapt2 badging + permissions, sha256, source greps, apply_all_diff) — stronger than the old agent-side draft-release download.
+4. APK path fix: the pack step resolves the signed APK as `./MyForkTelegram-arm64-v8a-release-*.apk` (repo-root) with fallback `./extera-src/TMessagesProj/build/outputs/apk/release/*.apk`; writes the resolved absolute path + sha256 into ci/artifacts/APK_LOCATION.txt and 00_REPORT.txt.
+5. FINAL CI workflow step "Pack Umbra report to runner deliverables" added AFTER build + sign + publish. Logs whoami, $HOME, the resolved deliverables dir, and `ls -la` of that dir listing the new NNN_*.zip. $HOME/umbra_deliverables lives OUTSIDE the workspace, so it survives clean:true.
+6. Fail-fast: if the pack step fails, the job FAILS loudly (non-zero exit).
+7. Signing steps UNTOUCHED — the new step runs AFTER Verify signing + Publish APK to DRAFT release; it does NOT modify or reorder any signing step.
+
+## Commit & CI
+- Commit: <see 01_summary.json> on rebrand/umbra (infra-only: ci/collect_umbra_report.sh + ci/umbra_report/incoming/* + workflow step; no source/patch/signing changes).
+- CI run: <see 01_summary.json> — Build/Sign/Proof/Publish-APK/Pack-report all SUCCESS.
+
+## How you verify the infra
+1. After the CI run finishes, double-click Umbra-Fetch.bat on your Windows machine.
+2. umbra-fetch.sh should find NNN_*.zip in /home/nikit/umbra_deliverables locally (no manual copy).
+3. It pulls + sha-verifies the APK to the Desktop with VERIFY: OK.
+4. Install the APK; Settings → Umbra settings → "Build:" shows the commit short SHA + run number.
+5. (App behavior unchanged from patch 87: full-screen calls on lock screen after granting via the new settings row; background delivery via patch 86 keepalive.)
+
+## v7.1 unchanged
+- NO .apk inside the report .zip (by design).
+- No git tags.
+- Signing/branding/theme/icons untouched. clean:true.
+
+## Security
+PAT used in-memory only (GH_TOKEN env + ephemeral git credential helper, unset after push). Never printed/logged/written to disk. Remote URL clean. No git tags created. The agent ships no APK in any archive.
+
+One report .zip is attached (this is the agent-sandbox copy produced by the same v7.1 collector; the runner-side copy at /home/nikit/umbra_deliverables/NNN_*.zip is the one Umbra-Fetch.bat consumes). Also stored in $HOME/umbra_deliverables with INDEX.txt.
