@@ -177,9 +177,26 @@ EOF
   if [ -z "$last" ]; then next="001"; else next="$(printf '%03d' $((10#$last + 1)))"; fi
 
   # --- build the REPORT .zip -------------------------------------------------
+  # Prefer the `zip` CLI; fall back to `python3 -m zipfile` if `zip` is not installed
+  # (the self-hosted runner may not have `zip` in PATH).
   local report_zip
-  ( cd "$parent" && zip -r "${base}.zip" "$base" >/dev/null )
   report_zip="$parent/${base}.zip"
+  rm -f "$report_zip"
+  if command -v zip >/dev/null 2>&1; then
+    ( cd "$parent" && zip -r "${base}.zip" "$base" >/dev/null )
+  else
+    python3 - "$parent" "$base" "$report_zip" <<'PYEOF'
+import os, sys, zipfile
+parent, base, out = sys.argv[1], sys.argv[2], sys.argv[3]
+with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
+    for root, dirs, files in os.walk(os.path.join(parent, base)):
+        for f in files:
+            fp = os.path.join(root, f)
+            arc = os.path.relpath(fp, parent)
+            z.write(fp, arc)
+PYEOF
+  fi
+  [ -s "$report_zip" ] || { echo "ERROR: failed to create $report_zip (neither zip nor python3 zipfile worked)" >&2; exit 1; }
 
   local numbered_report store_report_abs
   numbered_report="$DELIVERABLES_DIR/${next}_${base}.zip"
