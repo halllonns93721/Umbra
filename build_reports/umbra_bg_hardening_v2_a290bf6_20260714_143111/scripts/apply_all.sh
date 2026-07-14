@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+set -euo pipefail
+SRC="${1:?usage: apply_all.sh <nagramx-src-root>}"
+PATCH_DIR="$(cd "$(dirname "$0")" && pwd)"
+ICONS="$PATCH_DIR/icons"
+BUILDKIT="$(cd "$PATCH_DIR/../.." && pwd)"
+
+echo "============================================"
+echo "  Applying Umbra rebrand patches to: $SRC"
+echo "  ICONS=$ICONS"
+echo "  BUILDKIT=$BUILDKIT"
+echo "============================================"
+
+# Scripts that take only SRC (1 arg)
+for step in \
+  01_app_name 02_package_id 04_manifest 05_notification_icon 06_about \
+  07_default_theme 08_icon_switcher 09_app_name_fix 10_download_path \
+  11_login_logo 13_global_accent 14_intro 15_icon_switcher \
+  16_manifest_icons 17_global_accent_fix 18_intro_fix 19_base_theme_keys \
+  20_intro_logo_fix 22_icon_previews_fix 24_accent_safety_net \
+  25_intro_imagespan_fix 26_icon_preview_real 27_text_overlap_fix2 \
+  28_intro_npe_fix 29_accent_currentcolors 30_icon_selector_real \
+  31_text_overlap_fix3 33_intro_title 34_accent_hue_remap \
+  35_icon_selector_flat 37_intro_title_code 39_photoviewer_menu \
+  40_notification_icon 41_remove_legacy_icons 42_text_overlap_final \
+  43_remove_keep_data 44_photoviewer_menu_fix 45_notification_icon_fix \
+  47_text_overlap_real_fix 49_text_overlap_title_fix 51_text_overlap_final \
+  53_icon_selector_uniform 55_icon_selector_foreground 57_settings_icon_real \
+  58_cleanup 59_icon_selector_fg_uniform 60_cleanup_final 62_lottie 63_lottie_clean \
+  64_loading_anim_clean 65_single_animated_logo 66_intro_play_once_and_deblack \
+  67_clean_alpha_edge 68_true_dematte 69_background_operation \
+  70_settings_l10n_cleanup 71_l10n_fix_v2 72_settings_title_multiline \
+  73_settings_title_multiline_fix 76_settings_title_singleline_restore \
+  77_settings_title_overflow_fix 78_settings_overflow_fix_v2 \
+  79_settings_cells_final 80_background_row_wire \
+  81_bg_row_diagnostic 82_background_screen_l10n \
+  83_background_hardening 84_background_hardening_v2 \
+; do
+  script="$PATCH_DIR/${step}.py"
+  if [ -f "$script" ]; then
+    echo
+    echo ">>> $step"
+    python3 "$script" "$SRC" || true
+  fi
+done
+
+# Scripts that take SRC + extra arg (2 args)
+for pair in \
+  "03_install_icons $ICONS" \
+  "12_fcm $BUILDKIT" \
+  "21_adaptive_icon_bg $BUILDKIT" \
+  "38_intro_logo_feathered $BUILDKIT" \
+; do
+  step=$(echo "$pair" | cut -d' ' -f1)
+  arg2=$(echo "$pair" | cut -d' ' -f2)
+  script="$PATCH_DIR/${step}.py"
+  if [ -f "$script" ]; then
+    echo
+    echo ">>> $step"
+    python3 "$script" "$SRC" "$arg2" || true
+  fi
+done
+
+echo
+echo "============================================"
+echo "  STEP 0.8.1-fix19 rebrand applied."
+echo "============================================"

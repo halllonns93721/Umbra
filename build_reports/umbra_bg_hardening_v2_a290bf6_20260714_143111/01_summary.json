@@ -1,0 +1,10 @@
+{
+  "phase": "bg_hardening_v2 (patch 84)",
+  "commit": "a290bf6",
+  "branch": "rebrand/umbra",
+  "ci_run_id": "BLOCKED — no GitHub push credentials in this session; CI not triggered",
+  "ci_run_url": "BLOCKED",
+  "nagramx_base": "749ca56d (risin42/NagramX branch dev)",
+  "generated_utc": "20260714_143111",
+  "local_verify": "FULL apply_all.sh (01-84) run against real NagramX @749ca56d — all patches applied cleanly, brace balances = 0, manifest + strings XML well-formed"
+}

@@ -1,0 +1,201 @@
+=== git diff 1f23683..HEAD (patch 83 -> patch 84 + anchor fix) ===
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 931b34d..2778fe6 100755
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -488,6 +488,58 @@ jobs:
+           BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+           "$ANDROID_HOME/build-tools/$BT/apksigner" verify --verbose "$APK" || true
+ 
++      - name: Gather binary proof (aapt permissions + xmltree + apksigner cert + source grep)
++        working-directory: extera-src
++        run: |
++          set +e
++          APK="${{ steps.build.outputs.apk_path }}"
++          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
++          AAPT="$ANDROID_HOME/build-tools/$BT/aapt"
++          APKSIGNER="$ANDROID_HOME/build-tools/$BT/apksigner"
++          mkdir -p ../proof
++          {
++            echo "=== APK ==="
++            ls -lh "$APK"
++            echo
++            echo "=== aapt dump permissions ==="
++            "$AAPT" dump permissions "$APK" 2>&1
++            echo
++            echo "=== aapt dump xmltree AndroidManifest.xml (service/receiver/queries/permissions) ==="
++            "$AAPT" dump xmltree "$APK" AndroidManifest.xml 2>&1
++            echo
++            echo "=== apksigner verify --verbose --print-certs (cert SHA-256 MUST be 49:39:4F:F6:3D:8D:B5:24:FF:E9:82:6F:58:B7:97:48:1A:5D:C5:1D:27:20:C2:97:8F:3A:3F:BD:51:88:D7:FB) ==="
++            "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1
++          } > ../proof/binary_proof.txt 2>&1
++          {
++            echo "=== source grep — NotificationsService.java ==="
++            grep -nE "START_STICKY|onTaskRemoved|startForeground|umbraKeepAlive|umbra_keepalive|Umbra STEP 84|onTimeout|setExactAndAllowWhileIdle|umbraIsBatteryExempt" \
++              TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java 2>&1
++            echo
++            echo "=== source grep — UmbraBackgroundActivity.java ==="
++            grep -nE "startUmbraKeepAliveService|stopUmbraKeepAliveService|requestPostNotificationsIfNeeded|umbraKeepAlive|POST_NOTIFICATIONS|Umbra STEP 84" \
++              TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java 2>&1
++            echo
++            echo "=== source grep — UmbraBootReceiver.java ==="
++            ls -l TMessagesProj/src/main/java/org/telegram/umbra/UmbraBootReceiver.java 2>&1
++            grep -nE "ACTION_BOOT_COMPLETED|MY_PACKAGE_REPLACED|org.telegram.start|umbra_keepalive|isIgnoringBatteryOptimizations|startForegroundService" \
++              TMessagesProj/src/main/java/org/telegram/umbra/UmbraBootReceiver.java 2>&1
++            echo
++            echo "=== manifest grep — permissions / queries / receiver / service ==="
++            grep -nE "POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|FOREGROUND_SERVICE_DATA_SYNC|<queries>|com.transsion|UmbraBootReceiver|foregroundServiceType|REQUEST_IGNORE_BATTERY" \
++              TMessagesProj/src/main/AndroidManifest.xml 2>&1
++          } > ../proof/source_proof.txt 2>&1
++          echo "Proof written to proof/binary_proof.txt + proof/source_proof.txt"
++          ls -lh ../proof/
++
++      - name: Upload proof artifact
++        if: always() && steps.build.outputs.apk_name != ''
++        uses: actions/upload-artifact@v4
++        with:
++          name: umbra-proof-${{ steps.sha.outputs.short }}
++          path: proof/
++          if-no-files-found: warn
++          retention-days: 30
++
+       - name: Upload APK artifact (immediately after signing — always produced)
+         if: always() && steps.build.outputs.apk_name != ''
+         uses: actions/upload-artifact@v4
+diff --git a/patches/rebrand/84_background_hardening_v2.py b/patches/rebrand/84_background_hardening_v2.py
+new file mode 100644
+index 0000000..6226c63
+--- /dev/null
++++ b/patches/rebrand/84_background_hardening_v2.py
+@@ -0,0 +1,488 @@
++#!/usr/bin/env python3
++"""
++84_background_hardening_v2.py — FINALIZE background operation (real device survival on HiOS).
++
++Layers on top of patch 83 (which is COMPILE-ONLY). Adds the RUNTIME pieces that are the
++REAL root causes of on-device failure (Tecno Pova 5 / HiOS / Android 14, FCM present):
++
++  ROOT CAUSE: ApplicationLoader.startPushServiceInternal() returns early when
++  PushListenerController.getProvider().hasServices() is true (FCM/Google Play Services
++  available). On the test device GMS is present -> the "Работать в фоне" toggle calls
++  startPushService() which is a NO-OP -> NotificationsService never starts -> toggle
++  ON == OFF (items 4/5), no persistent notification (item 6).
++
++  B) "Работать в фоне" toggle now STARTS/STOPS NotificationsService DIRECTLY as a foreground
++     service (bypasses the hasServices() early-return). The discreet-notification toggle also
++     uses the direct restart path.
++  C) NotificationsService.onCreate ALWAYS posts the persistent "Umbra работает в фоне" foreground
++     notification (ic_stat_umbra) on a dedicated IMPORTANCE_LOW channel (discreet: IMPORTANCE_MIN)
++     when umbraKeepAlive pref is on -> makes it a TRUE foreground service that survives swipe.
++     IMPORTANCE_MIN is the visible floor; never IMPORTANCE_NONE (item 6 root).
++  A-1) onTaskRemoved (added by patch 83) is GUARDED: only restart when battery-exempt AND
++       umbraKeepAlive on; try/catch; never throws ForegroundServiceStartNotAllowedException.
++  F) Runtime POST_NOTIFICATIONS request on Android 13+ when the toggle is enabled (without it
++     the FGS notification is silently dropped on Android 13+ -> item 6 root).
++  G) <queries> block lists OEM autostart packages so resolveActivity() sees them on Android 11+
++     (without it resolveActivity returns null -> patch 83's autostart always fell back to the
++     dialog/App-info -> item 3 root).
++  H) UmbraBootReceiver (NEW) — on BOOT_COMPLETED / MY_PACKAGE_REPLACED / org.telegram.start,
++     restarts the keep-alive FGS directly (gated on umbraKeepAlive pref + battery-exempt).
++     NagramX's own AppStartReceiver calls startPushService() which no-ops on FCM; this fills
++     that gap. No DUPLICATE foreground service (only NotificationsService runs).
++  I) onTimeout (Android 14 dataSync ~6h cap) reschedules a restart via AlarmManager when
++     keep-alive is on (the existing onTimeout just stopSelf'd, killing keep-alive after 6h).
++
++DEFAULT = OFF (stock behavior unchanged when off). Does NOT touch FCM push/call delivery
++(project umbra-53ca2): FCM registration is untouched; the keep-alive FGS runs ALONGSIDE FCM.
++
++Usage: python3 84_background_hardening_v2.py <nagramx-src-root>
++"""
++import sys, os
++
++SRC = sys.argv[1]
++changed = 0
++
++# ================================================================
++# 1) NotificationsService.java — onCreate Umbra notification + guarded onTaskRemoved + onTimeout reschedule
++# ================================================================
++notif_service = os.path.join(SRC, "TMessagesProj", "src", "main", "java", "org", "telegram", "messenger", "NotificationsService.java")
++if os.path.exists(notif_service):
++    s = open(notif_service, encoding="utf-8").read()
++    orig = s
++
++    # --- 1a) Add PowerManager import (not present in stock NagramX NotificationsService) ---
++    if 'import android.os.PowerManager;' not in s:
++        s = s.replace('import android.os.IBinder;\n',
++                      'import android.os.IBinder;\nimport android.os.PowerManager;\n', 1)
++        changed += 1
++        print("  NotificationsService: added import android.os.PowerManager")
++
++    # --- 1b) onCreate: post the Umbra keep-alive foreground notification (block C, root of item 6) ---
++    # Anchor: the exact stock onCreate opening. Guard on the Umbra block marker.
++    onCreate_anchor = '''    public void onCreate() {
++        super.onCreate();
++        ApplicationLoader.postInitApplication();
++        if (NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool()) {'''
++    onCreate_umbra_block = '''    public void onCreate() {
++        super.onCreate();
++        ApplicationLoader.postInitApplication();
++        // Umbra STEP 84 (block C): ALWAYS post a visible foreground notification on the Umbra
++        // keep-alive channel when umbraKeepAlive is on. This makes NotificationsService a TRUE
++        // foreground service (survives task removal) and shows the persistent
++        // "Umbra работает в фоне" notification (ic_stat_umbra). IMPORTANCE_LOW (discreet:
++        // IMPORTANCE_MIN — the visible floor; never IMPORTANCE_NONE). Without this, the service
++        // is not actually foreground and gets killed on swipe -> messages/calls don't arrive.
++        try {
++            SharedPreferences umbraPrefs = MessagesController.getGlobalNotificationsSettings();
++            if (umbraPrefs.getBoolean("umbraKeepAlive", false)) {
++                final String CHANNEL_ID = "umbra_keepalive";
++                NotificationManager nm = (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
++                boolean discreet = umbraPrefs.getBoolean("umbraDiscreetNotification", false);
++                int importance = discreet ? NotificationManager.IMPORTANCE_MIN : NotificationManager.IMPORTANCE_LOW;
++                NotificationChannel ch = nm.getNotificationChannel(CHANNEL_ID);
++                if (ch == null || ch.getImportance() != importance) {
++                    if (ch != null) nm.deleteNotificationChannel(CHANNEL_ID);
++                    ch = new NotificationChannel(CHANNEL_ID, "Umbra", importance);
++                    ch.setDescription(LocaleController.getString(R.string.UmbraBgRunningNotif));
++                    ch.setSound(null, null);
++                    ch.enableVibration(false);
++                    ch.setShowBadge(false);
++                    nm.createNotificationChannel(ch);
++                }
++                Notification n = new NotificationCompat.Builder(this, CHANNEL_ID)
++                        .setShowWhen(false)
++                        .setOngoing(true)
++                        .setSmallIcon(R.drawable.ic_stat_umbra)
++                        .setContentTitle(LocaleController.getString(R.string.UmbraBgRunningNotif))
++                        .setContentText(LocaleController.getString(R.string.UmbraBgRunningNotif))
++                        .setPriority(discreet ? NotificationCompat.PRIORITY_MIN : NotificationCompat.PRIORITY_LOW)
++                        .build();
++                startForeground(9998, n);
++            }
++        } catch (Throwable e) {
++            Log.e("UmbraBg", "Failed to post Umbra keep-alive foreground notification", e);
++        }
++        if (NaConfig.INSTANCE.getPushServiceTypeInAppDialog().Bool()) {'''
++    if 'Umbra STEP 84 (block C)' not in s and onCreate_anchor in s:
++        s = s.replace(onCreate_anchor, onCreate_umbra_block, 1)
++        changed += 1
++        print("  NotificationsService.onCreate: post Umbra keep-alive FGS notification (block C)")
++
++    # --- 1c) Replace patch-83 onTaskRemoved with a GUARDED version (block A-1) ---
++    # patch 83 inserted this exact block before onDestroy. Guard on its exact body.
++    p83_onTaskRemoved = '''    @Override
++    public void onTaskRemoved(Intent rootIntent) {
++        // Umbra STEP 83: restart the service when the app is swiped away so push delivery survives
++        try {
++            Intent restartIntent = new Intent(getApplicationContext(), NotificationsService.class);
++            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
++                startForegroundService(restartIntent);
++            } else {
++                startService(restartIntent);
++            }
++        } catch (Exception ignored) {}
++        super.onTaskRemoved(rootIntent);
++    }
++
++'''
++    guarded_onTaskRemoved = '''    /** Umbra STEP 84 (block A-1): restart the service when the app is swiped away so push
++     *  delivery survives. GUARDED: on Android 12+ starting a FGS from background is restricted
++     *  (ForegroundServiceStartNotAllowedException). Only attempt when battery-exempt (exemption
++     *  allows BG FGS start) AND umbraKeepAlive is on. try/catch — never crash. Relies on

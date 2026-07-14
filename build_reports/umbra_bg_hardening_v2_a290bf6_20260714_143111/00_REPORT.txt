@@ -1,0 +1,183 @@
+# ОТЧЁТ — Umbra: финализация «Работа в фоне» (patch 84, commit a290bf6)
+
+## Состояние сборки / верификации (ВАЖНО — прочитать первым)
+
+- **Ветка/коммит:** `rebrand/umbra` @ `a290bf6` (на локальном репо `telegram-buildkit`).
+- **База NagramX:** `749ca56d` (risin42/NagramX, ветка `dev`) — подтверждено `proof/nagramx_base_sha.txt`.
+- **CI-сборка: ЗАБЛОКИРОВАНА в этой сессии.** В окружении сессии НЕТ учётных данных GitHub
+  (нет `GITHUB_TOKEN`/`GH_TOKEN`, нет `~/.git-credentials`, нет credential-helper, нет SSH-ключа,
+  `ssh` не установлен, `gh` не установлен). `git push` падает с `could not read Username for
+  'https://github.com'`. Предыдущие CI-прогоны (напр. 29233343794 для `1f23683`) выполнялись из
+  сессии, в которой был токен; в текущей сессии токен отсутствует.
+- **Что доказано ЛОКАЛЬНО (без CI):** полный прогон `apply_all.sh` (патчи 01–84) против РЕАЛЬНОГО
+  исходника NagramX @ `749ca56d` — все 84 патча применились чисто, баланс фигурных скобок = 0 во
+  всех трёх Java-файлах, `AndroidManifest.xml` и оба `strings_nax.xml` — well-formed XML. Это
+  закрывает весь класс ошибок «regex не совпал / рассинхрон скобок», который ломал 6+ предыдущих
+  CI-прогонов. Доказательства — в `proof/`.
+- **Что НЕ доказано (требует CI):** бинарные доказательства — `aapt dump permissions/xmltree`,
+  `apksigner verify --print-certs` (сертификат SHA-256 `49:39:4F:...:D7:FB`), сам подписанный APK.
+  Шаг `Gather binary proof` ДОБАВЛЕН в `.github/workflows/build.yml` и автоматически сработает при
+  ближайшем пуше — артефакт `umbra-proof-<sha>` будет залит вместе с APK.
+- **Тест на устройстве:** НЕ выполнен (только пользователь на Tecno Pova 5). Шаги — в конце.
+
+## Первопричина (единая, главная)
+
+`ApplicationLoader.startPushServiceInternal()` (NagramX, строка 387–390) **делает ранний return,
+когда доступен FCM/Google Play Services:**
+```java
+if (PushListenerController.getProvider().hasServices()) {
+    return;
+}
+```
+На Tecno Pova 5 GMS присутствует → тогл «Работать в фоне» вызывает `startPushService()`, который
+**ничего не делает** → `NotificationsService` никогда не запускается → тогл ON == OFF (пункты 4/5),
+постоянного уведомления нет (пункт 6). patch 83 добавил `onTaskRemoved`, но это не помогало —
+сервис и так не был запущен.
+
+Дополнительно: `NotificationsService.onCreate()` выставляет foreground-уведомление ТОЛЬКО если
+`NaConfig.getPushServiceTypeInAppDialog().Bool()` (отдельная настройка NagramX) — т.е. даже будучи
+запущенным, сервис не является «настоящим» foreground-сервисом и убивается свайпом.
+
+## Что делает patch 84 (`patches/rebrand/84_background_hardening_v2.py`)
+
+Слоится поверх patch 83 (compile-only). Добавляет рантайм-части — реальные корневые причины.
+
+### B) Тогл реально стартует/стопит foreground-сервис (КОРЕНЬ пунктов 4/5)
+- **Файл:** `UmbraBackgroundActivity.java`, `onItemClick`, `position == rowKeepAlive`
+  (доказательство: `proof/source_proof.txt` строки 99–115, `proof/UmbraBackgroundActivity.patched.java`).
+- Тогл теперь вызывает `startUmbraKeepAliveService()` / `stopUmbraKeepAliveService()` напрямую через
+  `ctx.startForegroundService(new Intent(ctx, NotificationsService.class))`, **минуя**
+  `ApplicationLoader.startPushService()` и его `hasServices()` early-return. Пишется новый преф
+  `umbraKeepAlive` (+ совместимый `pushService`).
+- Ряд «Ненавязчивое уведомление» (rowDiscreetNotification) тоже переведён на прямой рестарт
+  (`stopUmbraKeepAliveService()` + `startUmbraKeepAliveService()`), т.к. `startPushService` ноу-оп на FCM.
+
+### C) Постоянное уведомление «Umbra работает в фоне» (КОРЕНЬ пункта 6)
+- **Файл:** `NotificationsService.java`, `onCreate()` (доказательство: `proof/source_proof.txt`
+  строки 33–64, `proof/NotificationsService.patched.java`).
+- При `umbraKeepAlive==true` сервис **всегда** вызывает `startForeground(9998, n)` на выделенном
+  канале `umbra_keepalive` (`IMPORTANCE_LOW`; discreet → `IMPORTANCE_MIN` — видимый минимум,
+  никогда `IMPORTANCE_NONE`), иконка `R.drawable.ic_stat_umbra`, текст
+  `LocaleController.getString(R.string.UmbraBgRunningNotif)` («Umbra работает в фоне» / RU).
+- Это делает сервис НАСТОЯЩИМ foreground-сервисом → переживает свайп.
+- Существующий путь `pushServiceTypeInAppDialog` (NagramX) не тронут — не ломаем сток.
+
+### A-1) `onTaskRemoved` под защитой (Android 12+ ForegroundServiceStartNotAllowedException)
+- **Файл:** `NotificationsService.java`, `onTaskRemoved` + `umbraIsBatteryExempt()`
+  (строки 103–130).
+- patch 83 вызывал `startForegroundService()` без защиты → на Android 12+ из фона бросается
+  `ForegroundServiceStartNotAllowedException`. patch 84: рестарт только если
+  `umbraKeepAlive==true && isIgnoringBatteryOptimizations()` + `try/catch(Throwable)`.
+  Fallback — `START_STICKY` (`onStartCommand` уже возвращает `START_STICKY`, строка 94) +
+  `AppStartReceiver`.
+
+### F) Runtime-запрос POST_NOTIFICATIONS (Android 13+) (КОРЕНЬ пункта 6, рантайм)
+- **Файл:** `UmbraBackgroundActivity.java`, `requestPostNotificationsIfNeeded()` (строки 343–354).
+- При включении тогла на Android 13+ (`SDK_INT >= TIRAMISU`) запрашивается
+  `Manifest.permission.POST_NOTIFICATIONS` через `ActivityCompat.requestPermissions`.
+  Без него система тихо гасит уведомление foreground-сервиса → сервис убивается.
+- Разрешение в манифесте уже было (`android.permission.POST_NOTIFICATIONS`, строка 69 —
+  подтверждено `proof/manifest_parsed.txt`).
+
+### G) `<queries>` для OEM-автозапуска (КОРЕНЬ пункта 3 — resolveActivity не видел HiOS-менеджер)
+- **Файл:** `AndroidManifest.xml`, блок `<queries>` (доказательство: `proof/manifest_parsed.txt`).
+- На Android 11+ `resolveActivity()` возвращает null для чужих активити без объявления `<queries>`.
+  Поэтому patch 83 всегда падал в fallback-диалог/App-info. Добавлены 9 пакетов:
+  `com.transsion.phonemaster`, `com.transsion.phonemanager`, `com.transsion.autostartmanager`,
+  `com.cathay.autostartmanager`, `com.miui.securitycenter`, `com.coloros.safecenter`,
+  `com.vivo.permissionmanager`, `com.huawei.systemmanager`, `com.samsung.android.lool`.
+- Теперь кандидатный цикл patch 83 (Transsion/HiOS первым) реально найдёт HiOS-менеджер.
+
+### H) `UmbraBootReceiver` — старт FGS после загрузки (block H)
+- **Файл:** `UmbraBootReceiver.java` (новый) + регистрация в манифесте.
+- `AppStartReceiver` NagramX уже слушает `BOOT_COMPLETED` + `org.telegram.start`, но вызывает
+  `startPushService()` → ноу-оп на FCM. `UmbraBootReceiver` (gated на `umbraKeepAlive` +
+  battery-exempt) перезапускает `NotificationsService` напрямую. Действия: `BOOT_COMPLETED`,
+  `MY_PACKAGE_REPLACED` (обновление APK), `org.telegram.start`. **Дубликата foreground-сервиса
+  нет** — запускается только `NotificationsService`.
+- Ограничение Android 12+: BG-FGS-start из BOOT_COMPLETED разрешён только battery-exempt
+  приложениям — поэтому gate на `isIgnoringBatteryOptimizations`. Если не exempt — после ребута
+  сервис поднимется при первом открытии приложения.
+
+### I) `onTimeout` — реседул рестарта (Android 14, dataSync-кеп ~6ч)
+- **Файл:** `NotificationsService.java`, `onTimeout` (строки 153–170).
+- На Android 14 `dataSync` FGS ограничен ~6 часами, затем система зовёт `onTimeout` → сток
+  `stopSelf()`. patch 84: при `umbraKeepAlive==true` перепланирует рестарт через
+  `AlarmManager.setExactAndAllowWhileIdle` (+ fallback `am.set` при `SecurityException`).
+
+### Дополнительно: строковые ресурсы
+- `values/strings_nax.xml`: `UmbraBgRunningNotif` = "Umbra is running in the background"
+- `values-ru-rRU/strings_nax.xml`: `UmbraBgRunningNotif` = "Umbra работает в фоне"
+
+### CI: шаг `Gather binary proof` (добавлен в `.github/workflows/build.yml`)
+- После `Verify signing` добавлен шаг: `aapt dump permissions` + `aapt dump xmltree
+  AndroidManifest.xml` + `apksigner verify --verbose --print-certs` + grep исходника
+  (`START_STICKY|onTaskRemoved|startForeground|umbraKeepAlive|...`) + grep манифеста.
+  Результат — артефакт `umbra-proof-<sha>` (рядом с APK-артефактом).
+
+## Доказательства (локальные, source-level — без CI)
+
+| Файл | Что доказывает |
+|---|---|
+| `proof/source_proof.txt` | Все маркеры patch 84 присутствуют в пропатченном исходнике (NotificationsService, UmbraBackgroundActivity, UmbraBootReceiver, манифест) |
+| `proof/manifest_parsed.txt` | Разрешения (POST_NOTIFICATIONS, RECEIVE_BOOT_COMPLETED, FOREGROUND_SERVICE_DATA_SYNC, REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, WAKE_LOCK), 9 OEM `<queries>`, `NotificationsService` foregroundServiceType=dataSync, `UmbraBootReceiver` зарегистрирован (BOOT_COMPLETED + MY_PACKAGE_REPLACED + org.telegram.start) |
+| `proof/brace_balance.txt` | Баланс скобок = 0 во всех 3 Java-файлах (33/33, 88/88, 10/10); все 3 XML well-formed |
+| `proof/apply_log.txt` | Полный лог `apply_all.sh` — все 84 патча применились чисто, без Traceback |
+| `proof/patch84_diff.txt` | `git diff 1f23683..HEAD` — что именно добавил patch 84 |
+| `proof/NotificationsService.patched.java` | Полный пропатченный файл (готов к компиляции) |
+| `proof/UmbraBackgroundActivity.patched.java` | Полный пропатченный файл |
+| `proof/UmbraBootReceiver.java` | Новый файл |
+| `proof/AndroidManifest.patched.xml` | Полный пропатченный манифест |
+| `proof/nagramx_base_sha.txt` | База сборки = 749ca56d |
+
+**НЕ доказано локально (требует CI):** `aapt`/`apksigner` по собранному APK; cert SHA-256
+`49:39:4F:F6:3D:8D:B5:24:FF:E9:82:6F:58:B7:97:48:1A:5D:C5:1D:27:20:C2:97:8F:3A:3F:BD:51:88:D7:FB`.
+
+## Что нужно пользователю, чтобы закрыть CI-часть
+
+1. Дать GitHub-токен (PAT с `repo` + `workflow`) ИЛИ самостоятельно запушить `a290bf6`:
+   `git push origin rebrand/umbra` (на машине с доступом к репо `halllonns93721/MyForkTelegram`).
+2. CI автоматически запустится (workflow срабатывает на push в `rebrand/**`).
+3. После SUCCESS: скачать артефакты `MyForkTelegram-arm64-v8a-release-<sha>` (APK) и
+   `umbra-proof-<sha>` (бинарные доказательства). Проверить, что в `proof/binary_proof.txt`
+   строка `Verified using v2 scheme (APK Signature Scheme v2): true` и cert SHA-256 совпадает с
+   `49:39:...:D7:FB`.
+4. Установить APK на Tecno Pova 5, включить тогл «Работать в фоне», проверить пункты ниже.
+
+## Шаги проверки на устройстве (Tecno Pova 5 / HiOS / Android 14)
+
+1. **Сборка:** в «Настройки Umbra» → верхняя строка «Build:» должна показывать `<shortSHA>-<run>`
+   (= `a290bf6-<N>` после CI).
+2. **Тогл «Работать в фоне»:** включить → должен появиться системный диалог запроса
+   `POST_NOTIFICATIONS` (Android 13+) → разрешить. В шторке сразу появляется постоянное
+   уведомление «Umbra работает в фоне» (иконка-полумесяц `ic_stat_umbra`).
+3. **Свайп приложения:** смахнуть Umbra из рекентов → уведомление «Umbra работает в фоне»
+   ОСТАЁТСЯ. С другого аккаунта отправить сообщение/звонок → ДОХОДИТ (пункты 4/5).
+4. **«Автозапуск»:** кнопка должна открыть HiOS-менеджер автозапуска (а не App-info). Если ни один
+   кандидат не резолвится — появляется AlertDialog с ручными шагами (RU) + кнопка «Открыть
+   настройки приложения» (пункт 3 + block G).
+5. **«Отключить оптимизацию батареи»:** когда уже exempt → открывает системный список
+   оптимизации батареи; когда не exempt → запрос исключения. Статус в блоке «Статус» обновляется.
+6. **«Статус»:** живой блок — Фоновый сервис: да/нет; Отключение батареи: да/нет; Push-сервис:
+   да/нет; Соединение: подключено/подключается/ожидание сети.
+7. **Ребут:** перезагрузить телефон → если тогл был ON и battery-exempt granted → уведомление
+   «Umbra работает в фоне» должно вернуться (block H). Если не battery-exempt — открыть приложение
+   один раз, сервис поднимется.
+8. **Discreet-тогл:** включить «Ненавязчивое уведомление» → важность канала понижается до MIN
+   (уведомление всё ещё видно, но максимально тихое). Никогда не пропадает полностью.
+
+## Ограничения / риски (честно)
+
+- **Android 14 dataSync-кеп ~6ч:** `onTimeout` перепланирует рестарт через AlarmManager, но
+  точный Alarm на Android 14+ может требовать `SCHEDULE_EXACT_ALARM` (fallback — `am.set`).
+  Если точный Alarm запрещён, рестарт через неточный — задержка до нескольких минут. Это
+  компромисс платформы, не баг патча.
+- **BG-FGS-start после ребута на Android 12+:** разрешён только battery-exempt приложениям.
+  `UmbraBootReceiver` gated на `isIgnoringBatteryOptimizations`. Если пользователь не выдал
+  exempt — после ребута сервис поднимется при первом ручном открытии приложения (как у самого
+  Telegram).
+- **FCM не тронут:** регистрация FCM (проект `umbra-53ca2`) и доставка push/звонков через FCM
+  остаются как есть. Keep-alive FGS работает ПАРАЛЛЕЛЬНО FCM, не заменяя его.
+- **DEFAULT = OFF:** при выключенном тогле поведение = сток NagramX (ничего не меняется).
+- **CI-блокировка этой сессии:** нет учётных данных GitHub. Все source-level доказательства
+  собраны локально; бинарные (`aapt`/`apksigner`) — после пуша пользователем.

@@ -1,0 +1,53 @@
+=== AndroidManifest.xml parsed (Umbra-relevant entries) ===
+
+--- uses-permission (Umbra-relevant) ---
+  android.permission.INTERNET
+  android.permission.FOREGROUND_SERVICE
+  android.permission.FOREGROUND_SERVICE_DATA_SYNC
+  android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK
+  android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION
+  android.permission.FOREGROUND_SERVICE_CAMERA
+  android.permission.FOREGROUND_SERVICE_LOCATION
+  android.permission.FOREGROUND_SERVICE_MICROPHONE
+  android.permission.WAKE_LOCK
+  android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS
+  android.permission.RECEIVE_BOOT_COMPLETED
+  android.permission.POST_NOTIFICATIONS
+
+--- <queries> packages (OEM autostart visibility) ---
+  com.google.android.apps.maps
+  com.transsion.phonemaster
+  com.transsion.phonemanager
+  com.transsion.autostartmanager
+  com.cathay.autostartmanager
+  com.miui.securitycenter
+  com.coloros.safecenter
+  com.vivo.permissionmanager
+  com.huawei.systemmanager
+  com.samsung.android.lool
+
+--- <service> entries (foregroundServiceType) ---
+  .AuthenticatorService  foregroundServiceType=dataSync
+  .ContactsSyncAdapterService  foregroundServiceType=dataSync
+  .KeepAliveJob  foregroundServiceType=dataSync
+  .BringAppForegroundService  foregroundServiceType=mediaPlayback
+  .NotificationsService  foregroundServiceType=dataSync
+  .NotificationRepeat  foregroundServiceType=dataSync
+  .VideoEncodingService  foregroundServiceType=dataSync
+  org.telegram.ui.Stories.recorder.StoryUploadingService  foregroundServiceType=dataSync
+  .ImportingService  foregroundServiceType=dataSync
+  .LocationSharingService  foregroundServiceType=location|dataSync
+  .voip.VoIPService  foregroundServiceType=camera|microphone|mediaPlayback|mediaProjection
+  .MusicPlayerService  foregroundServiceType=mediaPlayback
+  .MusicBrowserService  foregroundServiceType=mediaPlayback
+  .voip.TelegramConnectionService  foregroundServiceType=dataSync
+  .WearAuthListenerService  foregroundServiceType=(none)
+  .ChatsWidgetService  foregroundServiceType=dataSync
+  .ContactsWidgetService  foregroundServiceType=dataSync
+  .FilesMigrationService  foregroundServiceType=dataSync
+  .UnifiedPushService  foregroundServiceType=(none)
+  .GcmPushListenerService  foregroundServiceType=(none)
+
+--- <receiver> entries (UmbraBootReceiver) ---
+  .AppStartReceiver  exported=false  actions=['org.telegram.start', 'android.intent.action.BOOT_COMPLETED']
+  org.telegram.umbra.UmbraBootReceiver  exported=true  actions=['android.intent.action.BOOT_COMPLETED', 'android.intent.action.MY_PACKAGE_REPLACED', 'org.telegram.start']

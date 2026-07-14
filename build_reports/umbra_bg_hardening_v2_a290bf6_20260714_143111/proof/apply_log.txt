@@ -1,0 +1,668 @@
+============================================
+  Applying Umbra rebrand patches to: /tmp/nx-apply
+  ICONS=/home/z/my-project/telegram-buildkit/patches/rebrand/icons
+  BUILDKIT=/home/z/my-project/telegram-buildkit
+============================================
+
+>>> 01_app_name
+  patched /tmp/nx-apply/TMessagesProj/src/main/res/values/strings_nax.xml
+  patched TMessagesProj/src/main/res/values-ar/strings.xml
+  patched TMessagesProj/src/main/res/values-de/strings.xml
+  patched TMessagesProj/src/main/res/values-es/strings.xml
+  patched TMessagesProj/src/main/res/values-it/strings.xml
+  patched TMessagesProj/src/main/res/values-ko/strings.xml
+  patched TMessagesProj/src/main/res/values-nl/strings.xml
+  patched TMessagesProj/src/main/res/values-pt-rBR/strings.xml
+  patched TMessagesProj/src/main/res/values/strings.xml
+
+01_app_name: patched 9 files
+
+>>> 02_package_id
+  patched gradle.properties: APP_PACKAGE=one.umbra.app
+
+02_package_id: patched 1 files
+  (google-services.json is installed by 12_fcm.py — real Firebase project)
+
+>>> 04_manifest
+  patched AndroidManifest.xml:
+    - <application> icon -> @mipmap/ic_launcher_umbra
+    - <application> roundIcon -> @mipmap/ic_launcher_umbra_round
+    - inserted 5 activity-alias entries for Umbra alternates
+
+>>> 05_notification_icon
+  patched TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java
+  patched TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java
+
+05_notification_icon: patched 2 Java files
+  (icon PNGs were copied by 03_install_icons.py)
+
+>>> 06_about
+  patched strings_nax.xml (preserved GPL attribution)
+
+06_about: patched 1 files
+  GPL-3.0 attribution to NagramX / Nagram preserved.
+
+>>> 07_default_theme
+
+07_default_theme: 4 changes
+  - Dark Blue default accent: 0xFF927BD4 -> 0xFF7A5CFF
+  - Dark Blue/Night/AMOLED myMessages accent: 0xff258DE5 -> 0xff7A5CFF
+  - Dark Blue previewBackgroundColor -> 0xFF0E0E12
+  - styles.xml: Theme.TMessages.Start windowBackground -> @color/umbra_dark_bg (#0E0E12)
+
+  On first launch: Dark Blue theme + violet accent #7A5CFF + #0E0E12 bg.
+  User can still switch themes manually; only the DEFAULT changed.
+
+>>> 08_icon_switcher
+  patched LauncherIconController.java: +6 Umbra icons, default = UMBRA
+  patched strings_na.xml: +6 AppIconUmbra strings
+
+08_icon_switcher: 2 files patched
+  Settings -> App Icon now shows 6 Umbra icons (first = default selected)
+
+>>> 09_app_name_fix
+  patched NaConfig.kt: customTitle default -> 'Umbra'
+
+09_app_name_fix: patched 43 files
+  Replaced: string VALUES 'Nagram X' -> 'Umbra' (keys + R.string refs preserved)
+  GPL attribution preserved.
+
+>>> 10_download_path
+  patched TMessagesProj/src/main/java/tw/nekomimi/nekogram/NekoConfig.java
+  patched TMessagesProj/src/main/java/org/telegram/messenger/AndroidUtilities.java
+
+10_download_path: patched 2 files
+  Download/save dir 'Nagram' -> 'Umbra'
+
+>>> 11_login_logo
+
+11_login_logo: patched 0 files
+  Login logo -> @drawable/umbra_logo (Corona Eclipse)
+  (logo PNGs installed by 03_install_icons.py from icons/drawable-*/)
+
+>>> 13_global_accent
+
+13_global_accent: 2 changes
+  - Blue (day) default accent: 0xFF5890C5 -> 0xFF7A5CFF
+  - styles.xml: added colorAccent/colorControlActivated = @color/umbra_accent to Theme.TMessages
+
+>>> 14_intro
+  IntroActivity: R.drawable.telegram_logo -> R.drawable.umbra_logo
+  IntroActivity: GL clear color -> 0xFF0E0E12 (dark graphite)
+
+14_intro: patched 2 spots in IntroActivity.java
+  - Logo: Telegram wordmark -> Umbra Corona Eclipse (@drawable/umbra_logo)
+  - Background: white theme color -> #0E0E12 (no white/blue flash)
+
+>>> 15_icon_switcher
+  LauncherIconController.setIcon: moved to background thread (Utilities.globalExecutor)
+  LauncherIconController: 6 Umbra enum entries -> flat preview PNGs (R.drawable.*_preview)
+
+15_icon_switcher: patched 2 spots
+  ANR fix: setIcon runs on Utilities.globalExecutor (background thread)
+  Preview fix: Umbra enum uses R.drawable.*_preview (flat 96x96 PNG, no adaptive XML)
+
+>>> 16_manifest_icons
+  AndroidManifest.xml patched:
+    - <application> icon -> @mipmap/ic_launcher_umbra
+    - BlueIcon alias -> enabled=false (no longer default)
+    - Added UmbraIcon alias (enabled=true, the new default)
+  LauncherIconController.java: FULL REWRITE
+    - UMBRA is first + default (tryFixLauncherIconIfNeeded + isEnabled use UMBRA)
+    - 6 Umbra entries with component names matching manifest aliases
+    - setIcon on background thread (new Thread)
+    - Preview = flat PNG (R.drawable.*_preview)
+
+  VERIFICATION — every enum component name must exist in manifest:
+    [OK] org.telegram.messenger.UmbraIcon
+    [OK] org.telegram.messenger.DefaultIcon
+    [OK] org.telegram.messenger.GoogleIcon
+    [OK] org.telegram.messenger.ColorfulIcon
+    [OK] org.telegram.messenger.DarkGreenIcon
+    [OK] org.telegram.messenger.NeonIcon
+    [OK] org.telegram.messenger.NielloIcon
+    [OK] org.telegram.messenger.BlueIcon
+    [OK] org.telegram.messenger.DarkBlueIcon
+    [OK] org.telegram.messenger.BlurBlueIcon
+    [OK] org.telegram.messenger.TelegramIcon
+    [OK] org.telegram.messenger.VintageIcon
+    [OK] org.telegram.messenger.AquaIcon
+    [OK] org.telegram.messenger.PremiumIcon
+    [OK] org.telegram.messenger.TurboIcon
+    [OK] org.telegram.messenger.NoxIcon
+
+  All enum components exist in manifest. ✓
+
+>>> 17_global_accent_fix
+
+17_global_accent_fix: 3 changes
+  - ThemeColors.java: TELEGRAM_COLOR + TELEGRAM_COLOR_TEXT -> 0xFF7A5CFF
+  - ThemeColors.java: all explicit blue hex defaults -> 0xFF7A5CFF
+  - Theme.java: remaining blue hexes -> 0xFF7A5CFF
+
+  All Telegram-blue defaults recolored to #7A5CFF (violet).
+  Affects: switches, radios, checkboxes, FAB, send button, links, blue text,
+  action bar, dialog buttons, chat message panel — on the DEFAULT theme.
+
+>>> 18_intro_fix
+  IntroActivity: textureView set INVISIBLE (hides GL blue plane animation)
+
+18_intro_fix: 1 changes
+  - Big blue GL logo: hidden (textureView INVISIBLE)
+  - Wordmark logo: -> umbra_eclipse_logo (288px transparent, no white box)
+  - Background: #0E0E12 (GL clear + Splash_background)
+
+>>> 19_base_theme_keys
+
+19_base_theme_keys: forced 18 keys to 0xFF7A5CFF
+  - key_windowBackgroundWhiteBlueText
+  - key_windowBackgroundWhiteBlueText2
+  - key_windowBackgroundWhiteBlueText3
+  - key_windowBackgroundWhiteBlueText4
+  - key_windowBackgroundWhiteBlueText5
+  - key_windowBackgroundWhiteBlueText6
+  - key_windowBackgroundWhiteBlueText7
+  - key_windowBackgroundWhiteLinkText
+  - key_windowBackgroundWhiteBlueButton
+  - key_windowBackgroundWhiteBlueIcon
+  - key_checkbox
+  - key_checkboxCheck
+  - key_dialogTextBlue
+  - key_dialogTextBlue2
+  - key_dialogTextBlue4
+  - key_dialogTextLink
+  - key_chats_actionBackground
+  - key_chats_menuItemCheck
+
+>>> 20_intro_logo_fix
+  Added import android.widget.ImageView
+  Added standalone eclipse ImageView (160dp, fitCenter, transparent)
+
+20_intro_logo_fix: 1 changes
+  - ImageSpan removed (no squish/white box)
+  - Standalone 160dp eclipse ImageView added (fitCenter, transparent)
+  - GL textureView hidden (no blue plane)
+
+>>> 22_icon_previews_fix
+  AppIconsSelectorCell: fillPaint WHITE -> TRANSPARENT (no box behind preview)
+
+22_icon_previews_fix: fillPaint transparent (previews pre-generated + verified)
+
+>>> 24_accent_safety_net
+  Theme.java: added umbraBlueRemap + wrapped getColor() returns
+  Known Telegram-blue ARGBs -> 0xFF7A5CFF (safety net)
+
+>>> 25_intro_imagespan_fix
+  Removed ImageSpan from titles[0] (plain text)
+
+>>> 26_icon_preview_real
+  AppIconsSelectorCell: fillPaint -> 0xFF1A1A20 (visible dark tile)
+
+26_icon_preview_real: fillPaint set to visible dark tile
+  Preview PNGs (regenerated with #0E0E12 bg + violet eclipse) now visible against #1A1A20 tile
+
+>>> 27_text_overlap_fix2
+  WARNING: setTextAndValueAndCheck not found
+
+27_text_overlap_fix2: title forced single-line (no overlap possible)
+
+>>> 28_intro_npe_fix
+  Patched line 1028: null guard on logoDrawable.setColorFilter
+  IntroActivity.java: null guard added — crash fixed
+
+>>> 29_accent_currentcolors
+  Theme.java: added umbraRemapCurrentColors() call in refreshThemeColors()
+  IntroActivity: gradient -> violet #7A5CFF -> corona #B9A7FF
+
+29_accent_currentcolors: currentColors remap + intro gradient fixed
+
+>>> 30_icon_selector_real
+  LauncherIconController: 6 Umbra entries -> R.mipmap.ic_launcher_umbra* (real launcher icon)
+
+30_icon_selector_real: previews now render the actual flat launcher icon
+
+>>> 31_text_overlap_fix3
+  TextCheckCell: already has ellipsize (from 27) — OK
+
+31_text_overlap_fix3: title forced single-line in TextCheckCell + NotificationsCheckCell
+
+>>> 33_intro_title
+  Changed Page1Title 'Telegram' -> 'Umbra' in 4 locale files
+
+>>> 34_accent_hue_remap
+  Re-added umbraRemapCurrentColors method (was eaten by brace counter)
+  Theme.java: replaced umbraRemapBlue with HSV hue-based version
+  (removed UMBRA_VIOLET + UMBRA_BLUE_SET constants, kept call sites)
+
+34_accent_hue_remap: HSV hue-based remap installed
+  Rule: hue ∈ [200°,245°] AND sat ≥ 0.30 AND val ≥ 0.20 → shift to 252° (#7A5CFF)
+
+>>> 35_icon_selector_flat
+  AppIconsSelectorCell: AdaptiveIconImageView -> plain ImageView
+  (removed setForeground + setIsNekoXIcon; setImageResource loads flat PNG)
+
+35_icon_selector_flat: selector now renders flat launcher PNG via plain ImageView
+
+>>> 37_intro_title_code
+  Set titles[0] = "Umbra" (direct code, regardless of Page1Title)
+
+37_intro_title_code: intro slide-1 title = 'Umbra' (direct code)
+
+>>> 39_photoviewer_menu
+  Replaced 12x 0xf9222222 -> 0xf97A5CFF (popup bg)
+  Replaced 3x 0xff222222 -> 0xFF7A5CFF (swipe-back fg)
+  Replaced 3x 0xff181818 -> 0xFF0E0E12 (gap color)
+
+39_photoviewer_menu: 18 color replacements in PhotoViewer.java
+  3-dot popup menu now uses Umbra violet background
+
+>>> 40_notification_icon
+  NotificationsService: neko_notification -> ic_stat_umbra
+  FilesMigrationService: notification -> ic_stat_umbra
+  TMessagesProj/src/main/java/org/telegram/messenger/NotificationsController.java: -> ic_stat_umbra
+
+40_notification_icon: 3 files patched
+  Status bar + notifications now use the Umbra crescent (ic_stat_umbra)
+  (ic_stat_umbra.png installed at 5 densities by 03_install_icons.py)
+
+>>> 41_remove_legacy_icons
+  LauncherIconController: enum reduced to 6 Umbra entries only
+  AndroidManifest.xml: removed 15 legacy activity-alias entries
+
+41_remove_legacy_icons: selector now shows ONLY 6 Umbra icons
+
+>>> 42_text_overlap_final
+  ConfigCellTextCheck: setTextAndValueAndCheck multiline=true -> false
+
+42_text_overlap_final: 1 patches applied
+  ConfigCellTextCheck: multiline=false (no wrapping)
+  TextCheckCell: title forced single-line (belt-and-suspenders)
+
+>>> 43_remove_keep_data
+  AndroidManifest.xml: hasFragileUserData "true" -> "false"
+
+43_remove_keep_data: uninstall dialog no longer shows 'keep app data' checkbox
+
+>>> 44_photoviewer_menu_fix
+  Replaced 12x 0xf97A5CFF -> 0xF01A1626 (popup bg)
+  Replaced 3x 0xFF7A5CFF -> 0xFF201A2E (swipe-back/speed)
+
+44_photoviewer_menu_fix: 15 color replacements
+  PhotoViewer popup now uses dark violet surface (not bright accent)
+
+>>> 45_notification_icon_fix
+  NotificationsController.getNotificationIconResId -> R.drawable.ic_stat_umbra (brace-counted)
+
+45_notification_icon_fix: 2 files patched + notification.webp overwritten
+
+>>> 47_text_overlap_real_fix
+  ConfigCellTextCheck: reverted multiline=false -> true (patch 42 undone)
+  TextCheckCell: value/subtitle forced single-line in multiline+isNekoCell path
+
+47_text_overlap_real_fix: 2 patches
+  Root cause: subtitle (value) wraps, not the title. Title was already maxLines=1.
+  Fix: force subtitle maxLines=1 + ellipsize in the multiline+isNekoCell path.
+
+>>> 49_text_overlap_title_fix
+  TextCheckCell: TITLE forced setSingleLine(true) + setMaxLines(1) + Log.d
+
+49_text_overlap_title_fix: TITLE textView forced single-line (setSingleLine + setMaxLines(1))
+
+>>> 51_text_overlap_final
+  Reverted fix12 #47 subtitle clamp (restored multi-line subtitle)
+  Reverted fix13 #49 title patch (was in wrong place)
+  Added TITLE setSingleLine(true) + setMaxLines(1) at END of method
+
+51_text_overlap_final: TITLE forced single-line at method END
+  Subtitle restored to multi-line (AyuGram behavior)
+  Title: one line (ellipsized), Subtitle: wraps below — no overlap
+
+>>> 53_icon_selector_uniform
+  AppIconsSelectorCell: iconView uniform dark tile + rounded-square clip
+
+53_icon_selector_uniform: all 6 previews use uniform dark tile + rounded clip
+
+>>> 55_icon_selector_foreground
+
+55_icon_selector_foreground: selector renders foreground-only on uniform dark tile
+  No inner squares/frames — all 6 previews uniform
+
+>>> 57_settings_icon_real
+  SettingsActivity:731: blue gear -> violet eclipse (REAL call site)
+
+57_settings_icon_real: 1 changes
+  ROOT CAUSE: SettingsActivity.java:731 (not ProfileActivity:14225)
+  OLD: 0xFF3CCFFF + 0xFF007AFF + filled_profile_settings (blue gear)
+  NEW: 0xFF7A5CFF + 0xFF5A3FCC + ic_umbra_settings (violet eclipse)
+
+>>> 58_cleanup
+  TextCheckCell: removed Log.d('UMBRA_TITLE') debug
+
+58_cleanup: 1 changes
+  ProfileActivity:14225 restored to stock
+  Log.d/Toast debug removed
+  msg_settings.png left in place (harmless — only used by dead ProfileActivity line)
+
+>>> 59_icon_selector_fg_uniform
+
+59_icon_selector_fg_uniform: already uniform (no changes needed)
+
+>>> 60_cleanup_final
+  NekoSettings label -> 'Настройки Umbra' in 14 locales
+
+60_cleanup_final: 14 changes
+
+>>> 62_lottie
+  build.gradle: added lottie:6.5.0 dependency
+  Created UmbraIconHelper.java
+  IntroActivity: replaced ImageView with LottieAnimationView (intro)
+  LoginActivity: added LottieAnimationView to PhoneView
+
+62_lottie: 4 changes
+  Lottie dependency added
+  JSON files copied to res/raw/
+  UmbraIconHelper.java created
+  IntroActivity patched with LottieAnimationView
+  LoginActivity patched with LottieAnimationView
+
+>>> 63_lottie_clean
+  UmbraIconHelper.java: rewritten — renders FOREGROUND PNG (clean), scaled, cached, transparency proven
+  IntroActivity: static logo + Lottie entrance (fade-out on completion)
+  LoginActivity: clean Lottie + static fallback + addView at top
+
+63_lottie_clean: 3 changes
+  1) UmbraIconHelper -> FOREGROUND PNG (clean, scaled, cached, transparency proven)
+  2) IntroActivity -> static logo + Lottie entrance (fade-out on completion)
+  3) LoginActivity -> clean Lottie + static fallback + addView at top
+
+>>> 64_loading_anim_clean
+  UmbraIconHelper.java: loads CLEAN PNG (tile keyed out, transparent perimeter)
+  styles.xml: windowSplashScreenAnimatedIcon=AVD, duration=1000
+  styles.xml: windowSplashScreenAnimatedIcon=AVD, duration=1000
+  styles.xml: windowSplashScreenAnimatedIcon=AVD, duration=1000
+
+64_loading_anim_clean: 4 changes
+  1) UmbraIconHelper -> CLEAN PNG (tile keyed out, transparent perimeter, runtime alpha proof)
+  2) Splash styles -> windowSplashScreenAnimatedIcon=AVD (animated, clean, no tile), duration=1000
+  CLEAN PNGs + AVD + vector shipped via 03_install_icons (icons/drawable/ + icons/mipmap-*/)
+
+>>> 65_single_animated_logo
+  IntroActivity: removed static underlay, Lottie loops infinitely (no fade-out)
+  LoginActivity: removed static fallback (dark matte)
+  umbra_eclipse_icon_* PNGs: regenerated with clean alpha (interior opaque, 0 holes)
+  (pre-generated locally + committed to icons/mipmap-*/; ship via 03_install_icons)
+
+65_single_animated_logo: 2 code changes + clean-alpha PNGs
+  1) IntroActivity: Lottie only (loops infinitely, no static underlay, no fade-out)
+  2) LoginActivity: removed static fallback (dark matte)
+  3) umbra_eclipse_icon_* PNGs: clean alpha (interior opaque, 0 semi-transparent holes)
+
+>>> 66_intro_play_once_and_deblack
+  IntroActivity: setRepeatCount(0) (play once, no loop)
+  umbra_eclipse_icon_* PNGs: recolored opaque near-black (max(R,G,B)<=24) -> #1E1C2C
+  (pre-regenerated locally + committed to icons/mipmap-*/; ship via 03_install_icons)
+
+66_intro_play_once_and_deblack: 1 code changes + de-blacked PNGs
+  DEFECT 1: IntroActivity setRepeatCount(0) (play once, no loop)
+  DEFECT 2: 30 PNGs recolored — 0 opaque near-black pixels remain
+  Login repeat behavior UNCHANGED (still loops). Lottie JSONs UNCHANGED.
+
+>>> 67_clean_alpha_edge
+  67_clean_alpha_edge: documentation marker
+  30 PNGs regenerated: smooth alpha feather at sphere boundary (no flat rim patches).
+  - Reverted flat #1E1C2C rim recolor; edge defined by alpha (cosine feather).
+  - Interior pure-black recolored to #1E1C2C; natural gradient preserved.
+  - Crescent glow preserved at full alpha.
+  - Lottie JSONs unchanged; intro/login repeatCount unchanged.
+
+>>> 68_true_dematte
+  68_true_dematte: documentation marker
+  30 PNGs regenerated: HARD binary alpha (0 or 255 only) + de-matted edge colors.
+  - No semi-transparent pixels = no dark fringe over ANY background.
+  - Edge pixels carry sphere interior color (not dark tile).
+  - 0 opaque pure-black. Crescent glow intact. Lottie JSONs unchanged.
+
+>>> 69_background_operation
+  Created UmbraBackgroundActivity.java
+  NekoSettingsActivity: added 'Background operation' row -> UmbraBackgroundActivity
+  AndroidManifest: added REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission
+
+69_background_operation: 3 changes
+  1) UmbraBackgroundActivity.java — settings screen (keep-alive, battery-opt, OEM autostart, discreet notif)
+  2) NekoSettingsActivity — 'Background operation' row -> opens the new screen
+  3) AndroidManifest — REQUEST_IGNORE_BATTERY_OPTIMIZATIONS permission
+  Default = OFF (stock behavior). Wires EXISTING NotificationsService + pushService pref.
+
+>>> 70_settings_l10n_cleanup
+  values/strings_neko.xml: patched
+  values-ru-rRU/strings_neko.xml: patched
+  values/strings_nax.xml: patched
+  values-ru-rRU/strings_nax.xml: patched
+  values/strings_na.xml: patched
+  NekoSettingsActivity: aboutRow neutralized (About section no longer appears)
+
+70_settings_l10n_cleanup: 6 changes
+  Strings: NekoSettings, OfficialChannel, NagramXPushService, XChannel, AppName -> Umbra
+  RU strings: synced with EN (Настройки Umbra, Канал Umbra, Сервис Umbra)
+  NekoSettingsActivity: aboutRow removed (About section gone from the hub)
+
+>>> 71_l10n_fix_v2
+  NekoExperimentalSettingsActivity: AyuMoments -> getString(R.string.AyuMoments)
+  values/strings_nax.xml: added AyuMoments string key
+  values-ru-rRU/strings_nax.xml: added AyuMoments string key
+  values-in-rID/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-zh-rTW/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-ko/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-pl-rPL/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-it-rIT/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-fa-rIR/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-zh-rCN/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-tr-rTR/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-uk-rUA/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-pt-rBR/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-ja-rJP/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-es-rES/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-ru-rRU/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values/strings_na.xml: N_Config -> Umbra settings / Настройки Umbra
+  values-zh-rTW/strings_nax.xml: brand tokens -> Umbra
+  values-zh-rTW/strings_neko.xml: brand tokens -> Umbra
+  values-zh-rTW/strings_na.xml: brand tokens -> Umbra
+  values-ko/strings_nax.xml: brand tokens -> Umbra
+  values-ko/strings_neko.xml: brand tokens -> Umbra
+  values-ko/strings_na.xml: brand tokens -> Umbra
+  values-it-rIT/strings_na.xml: brand tokens -> Umbra
+  values-zh-rCN/strings_nax.xml: brand tokens -> Umbra
+  values-zh-rCN/strings_neko.xml: brand tokens -> Umbra
+  values-zh-rCN/strings_na.xml: brand tokens -> Umbra
+  values-tr-rTR/strings_nax.xml: brand tokens -> Umbra
+  values-tr-rTR/strings_neko.xml: brand tokens -> Umbra
+  values-tr-rTR/strings_na.xml: brand tokens -> Umbra
+  values-pt-rBR/strings_nax.xml: brand tokens -> Umbra
+  values-pt-rBR/strings_neko.xml: brand tokens -> Umbra
+  values-pt-rBR/strings_na.xml: brand tokens -> Umbra
+  values-ja-rJP/strings_nax.xml: brand tokens -> Umbra
+  values-ja-rJP/strings_neko.xml: brand tokens -> Umbra
+  values-ja-rJP/strings_na.xml: brand tokens -> Umbra
+  values-es-rES/strings_neko.xml: brand tokens -> Umbra
+  values-ru-rRU/strings_na.xml: brand tokens -> Umbra
+  NekoAboutActivity: brand strings -> Umbra
+
+71_l10n_fix_v2: 39 changes
+  1) AyuMoments: hardcoded Java literal -> string resource (EN 'Ghost & History' / RU 'Призрак и история')
+  2) N_Config: 'Настройки N' / 'N-Config' -> 'Настройки Umbra' / 'Umbra settings' (ALL locales)
+  3) aboutRow: fully removed (addRow + field + refs)
+  4) Full brand-token sweep: all Neko/Nagram -> Umbra in ALL locale string files
+  5) NekoAboutActivity: @NagramX/@nagram_channel/@NagramTips -> @Umbra/@UmbraApp/@UmbraTips
+
+>>> 72_settings_title_multiline
+  TextCheckCell: title wraps to multi-line (removed maxLines=1 + ellipsize END)
+
+72_settings_title_multiline: 1 changes
+  TextCheckCell.setTextAndValueAndCheck: isNekoCell title maxLines 1->0 (wraps, no ellipsize)
+  Affects: ALL fork settings rows with subtitles (Основные, Медиа, Каналы, Экспериментальные, etc.)
+  Stock Telegram TextCheckCell (isNekoCell=false) UNCHANGED.
+
+>>> 73_settings_title_multiline_fix
+  TextCheckCell: removed 2 title override block(s) at end of methods
+  TextCheckCell: setMaxLines(0) -> setMaxLines(3) (positive limit enables wrapping)
+
+73_settings_title_multiline_fix: 2 changes
+  1) Removed title override (setSingleLine(true)/setMaxLines(1)/setEllipsize(END)) at end
+  2) setMaxLines(0) -> setMaxLines(3) (positive limit enables wrapping)
+  Title now wraps to up to 3 lines. Cell height WRAP_CONTENT grows to fit.
+
+>>> 76_settings_title_singleline_restore
+  setTextAndValueAndCheck: added title single-line clamp at end
+  setTextAndValue: added title single-line clamp at end
+
+76_settings_title_singleline_restore: 2 changes
+  1) Removed umbra geometry (umbraSubtitleTop/umbraTitleHeight fields, onLayout override)
+  2) Restored stock onMeasure (isMultiline ? UNSPECIFIED : fixed 64dp)
+  3) Added title single-line clamp (setSingleLine(true) + setMaxLines(1) + ellipsize END)
+     at the END of BOTH setTextAndValueAndCheck AND setTextAndValue
+  4) Subtitle stays multi-line (stock valueTextView.setLines(0) + setMaxLines(0))
+
+>>> 77_settings_title_overflow_fix
+  setTextAndValueAndCheck + setTextAndValue: added setLines(1) to title clamp (2 occurrences)
+  setTextAndCheck: capped subtitle-less title at 2 lines + ellipsize (isNekoCell only)
+
+77_settings_title_overflow_fix: 2 changes
+  BUG 1: setLines(1) before setMaxLines(1) in subtitle-row title clamp (full width)
+  BUG 2: setMaxLines(2) + ellipsize(END) on subtitle-less rows (isNekoCell only)
+
+>>> 78_settings_overflow_fix_v2
+  setTextAndCheck: fixed call order (setSingleLine(false) BEFORE setMaxLines(2))
+  Added BUG 1 instrumentation (UMBRA_W log + Toast for 'деликатный контент')
+
+78_settings_overflow_fix_v2: 2 changes
+  BUG 2: setSingleLine(false) BEFORE setMaxLines(2) (correct order — no self-cancel)
+  BUG 1: one-shot UMBRA_W instrumentation (cellW, titleMW, titleW, margins, switchW)
+
+>>> 79_settings_cells_final
+  TextSettingsCell.setTextAndValue: added 2-line clamp (isNekoCell)
+  TextSettingsCell.onMeasure: dynamic height for multi-line isNekoCell titles
+  TextCheckCell: removed UMBRA_W instrumentation block
+  TextCheckCell: removed setLines(1) from subtitle-row clamp (2 occurrences)
+
+79_settings_cells_final: 4 changes
+  PRIMARY: TextSettingsCell.setTextAndValue(isNekoCell) 2-line clamp + dynamic onMeasure height
+  BUG 1: TextCheckCell removed setLines(1) (was constraining width → early truncation)
+  CLEANUP: removed UMBRA_W instrumentation (Log.d, Toast, umbraInstrumented field)
+
+>>> 80_background_row_wire
+  onItemClick: wired backgroundRow -> presentFragment(new UmbraBackgroundActivity())
+  onBindViewHolder: wired backgroundRow label+icon ('Работа в фоне')
+  getItemViewType: backgroundRow already listed (idempotent)
+
+80_background_row_wire: 2 changes
+  1) onItemClick: backgroundRow -> presentFragment(new UmbraBackgroundActivity())
+  2) onBindViewHolder: backgroundRow label 'Работа в фоне' + icon
+  3) getItemViewType: backgroundRow added to TYPE_TEXT
+  Row appears in 'Настройки Umbra' hub between 'Экспериментальные' and 'Импорт настроек'
+
+>>> 81_bg_row_diagnostic
+  getItemViewType: added backgroundRow to TYPE_TEXT (was falling through to TYPE_SHADOW!)
+  onBindViewHolder: added buildStampRow binding
+  Added UMBRA_BG diagnostic (one-shot Toast on screen open)
+  Added bgBound flag in onBindViewHolder
+  build.gradle: added UMBRA_BUILD BuildConfig field (in defaultConfig)
+
+81_bg_row_diagnostic: 5 changes
+  1) getItemViewType: backgroundRow added to TYPE_TEXT (ROOT CAUSE — was TYPE_SHADOW)
+  2) buildStampRow: first row, shows 'Build: <versionName>-<versionCode>'
+  3) UMBRA_BG diagnostic: one-shot Toast with rowCount, backgroundRow, inRange, bgBound
+
+>>> 82_background_screen_l10n
+  EN strings_nax.xml: added 16 UmbraBackground string keys
+  RU strings_nax.xml: added 16 UmbraBackground string keys (Russian)
+  UmbraBackgroundActivity: all strings -> getString(R.string.*)
+  Build stamp: VERSION_NAME+versionCode -> BuildConfig.UMBRA_BUILD
+  Removed UMBRA_BG diagnostic block (Toast + Log.d)
+  Removed getBuildSuffix() method (no longer needed)
+
+82_background_screen_l10n: 6 changes
+  1) String resources: 16 keys in EN + RU (values/strings_nax.xml + values-ru-rRU/strings_nax.xml)
+  2) UmbraBackgroundActivity: all hardcoded strings -> getString(R.string.*)
+  3) Build stamp: BuildConfig.UMBRA_BUILD (commit SHA + run number)
+  4) UMBRA_BG diagnostic removed (Toast, Log.d, umbraBgDiagnosed, umbraBgBound, getBuildSuffix)
+
+>>> 83_background_hardening
+  openOemAutostart: robust candidate loop + AlertDialog fallback
+  keepAlive toggle: added adapter refresh
+  Status block: live diagnostics (service running, push, connection)
+  Added helper methods: isServiceRunning, hasPushService, getConnectionState
+  Battery row: title 2-line cap
+  Autostart row: title 2-line cap
+  NotificationsService: added onTaskRemoved (restart on swipe)
+  values/strings_nax.xml: added UmbraBgServiceRunning
+  values-ru-rRU/strings_nax.xml: added UmbraBgServiceRunning
+
+83_background_hardening: 9 changes
+  A) Autostart: robust candidate loop + AlertDialog fallback (never silent App Info)
+  B) NotificationsService: onTaskRemoved restarts service on swipe
+  C) Status: live diagnostics (service running, push, connection state)
+  D) Battery row: branched on exempt/not-exempt
+  E) Title+value rows: 2-line cap (battery + autostart)
+
+>>> 84_background_hardening_v2
+  NotificationsService: added import android.os.PowerManager
+  NotificationsService.onCreate: post Umbra keep-alive FGS notification (block C)
+  NotificationsService.onTaskRemoved: GUARDED (battery-exempt + try/catch) (block A-1)
+  NotificationsService.onTimeout: reschedule restart via AlarmManager (block I)
+  UmbraBackgroundActivity: rowDiscreetNotification -> direct restart (block B)
+  UmbraBackgroundActivity: added helpers (requestPostNotifications/startUmbraKeepAlive/stopUmbraKeepAlive)
+  Created UmbraBootReceiver.java (block H)
+  AndroidManifest: <queries> + 9 OEM autostart packages (block G)
+  AndroidManifest: registered UmbraBootReceiver (BOOT_COMPLETED + MY_PACKAGE_REPLACED + org.telegram.start) (block H)
+  values/strings_nax.xml: added UmbraBgRunningNotif
+  values-ru-rRU/strings_nax.xml: added UmbraBgRunningNotif
+
+84_background_hardening_v2: 11 changes
+  B) Toggle starts/stops NotificationsService DIRECTLY (bypasses hasServices() early-return)
+  C) NotificationsService.onCreate: persistent 'Umbra работает в фоне' FGS notification + channel
+  A-1) onTaskRemoved GUARDED (battery-exempt + try/catch, no ForegroundServiceStartNotAllowedException)
+  F) Runtime POST_NOTIFICATIONS request on Android 13+ when toggle enabled
+  G) <queries> + 9 OEM autostart packages (resolveActivity visibility on Android 11+)
+  H) UmbraBootReceiver: direct FGS restart on BOOT/MY_PACKAGE_REPLACED/org.telegram.start
+  I) onTimeout reschedules restart via AlarmManager (Android 14 dataSync ~6h cap)
+  DEFAULT = OFF; FCM push/call delivery untouched (umbra-53ca2).
+
+>>> 03_install_icons
+  copied values/umbra_colors.xml
+
+03_install_icons: copied 162 files into res/
+
+>>> 12_fcm
+  installed real google-services.json -> TMessagesProj/google-services.json
+  project_id = umbra-53ca2
+  package_name = one.umbra.app
+
+  FCM: real Firebase project wired. Token registration will succeed.
+
+>>> 21_adaptive_icon_bg
+  umbra_colors.xml: ic_launcher_umbra_background = #0E0E12 (re-asserted)
+  ic_launcher_umbra_hidden_u.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra_neon_ring_round.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra_round.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra_detailed_eclipse_round.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra_crescent_overlap.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra_neon_ring.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra_hidden_u_round.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra_crescent_overlap_round.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra_total_eclipse_round.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra_detailed_eclipse.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+  ic_launcher_umbra_total_eclipse.xml: <background> = @color/ic_launcher_umbra_background (#0E0E12) ✓
+
+21_adaptive_icon_bg: background color verified #0E0E12 (dark, no white corners)
+  Foreground PNGs are pre-generated + copied by 03_install_icons.py
+
+>>> 38_intro_logo_feathered
+  umbra_eclipse_logo.png: 1058073 bytes -> OK
+
+38_intro_logo_feathered: logo PNG verified (feathered transparent)
+  Copied to res/ by 03_install_icons.py
+
+============================================
+  STEP 0.8.1-fix19 rebrand applied.
+============================================

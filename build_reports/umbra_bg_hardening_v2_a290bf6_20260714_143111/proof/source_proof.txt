@@ -1,0 +1,95 @@
+### NagramX base SHA: 749ca56dac2284c3e24c348327f5ab0fa6ec6a14
+
+=== source grep — NotificationsService.java ===
+20:import android.os.PowerManager;
+33:        // Umbra STEP 84 (block C): ALWAYS post a visible foreground notification on the Umbra
+34:        // keep-alive channel when umbraKeepAlive is on. This makes NotificationsService a TRUE
+36:        // "Umbra работает в фоне" notification (ic_stat_umbra). IMPORTANCE_LOW (discreet:
+37:        // IMPORTANCE_MIN — the visible floor; never IMPORTANCE_NONE). Without this, the service
+41:            if (umbraPrefs.getBoolean("umbraKeepAlive", false)) {
+42:                final String CHANNEL_ID = "umbra_keepalive";
+45:                int importance = discreet ? NotificationManager.IMPORTANCE_MIN : NotificationManager.IMPORTANCE_LOW;
+59:                        .setSmallIcon(R.drawable.ic_stat_umbra)
+64:                startForeground(9998, n);
+72:            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, LocaleController.getString(R.string.NagramXPushService), NotificationManager.IMPORTANCE_DEFAULT);
+81:                    .setSmallIcon(R.drawable.ic_stat_umbra)
+85:                startForeground(9999, notification);
+94:        return START_STICKY;
+103:    /** Umbra STEP 84 (block A-1): restart the service when the app is swiped away so push
+106:     *  allows BG FGS start) AND umbraKeepAlive is on. try/catch — never crash. Relies on
+107:     *  START_STICKY (onStartCommand returns START_STICKY) + AppStartReceiver as fallback. */
+109:    public void onTaskRemoved(Intent rootIntent) {
+112:            if (umbraPrefs.getBoolean("umbraKeepAlive", false) && umbraIsBatteryExempt()) {
+114:                restartIntent.putExtra("umbra_keepalive", true);
+116:                    startForegroundService(restartIntent);
+122:        super.onTaskRemoved(rootIntent);
+125:    private boolean umbraIsBatteryExempt() {
+128:                PowerManager pm = (PowerManager) getSystemService(Context.POWER_SERVICE);
+153:    /** Umbra STEP 84 (block I): Android 14 caps dataSync FGS ~6h then calls onTimeout.
+156:    public void onTimeout(int startId, int fgsType) {
+157:        super.onTimeout(startId, fgsType);
+160:            if (umbraPrefs.getBoolean("umbraKeepAlive", false)) {
+162:                i.putExtra("umbra_keepalive", true);
+168:                    am.setExactAndAllowWhileIdle(android.app.AlarmManager.RTC_WAKEUP, trigger, pi);
+
+=== source grep — UmbraBackgroundActivity.java ===
+99:            // Umbra STEP 84 (block B root + F): start/stop NotificationsService DIRECTLY as a
+103:            // POST_NOTIFICATIONS at runtime on Android 13+ (without it the FGS notification is
+106:            boolean enabled = prefs.getBoolean("umbraKeepAlive", false);
+108:            prefs.edit().putBoolean("umbraKeepAlive", nowOn).putBoolean("pushService", nowOn).commit();
+110:                requestPostNotificationsIfNeeded();
+111:                startUmbraKeepAliveService();
+113:                stopUmbraKeepAliveService();
+124:            // Umbra STEP 84: use the DIRECT restart path (startPushService no-ops on FCM).
+125:            if (prefs.getBoolean("umbraKeepAlive", false)) {
+126:                stopUmbraKeepAliveService();
+127:                startUmbraKeepAliveService();
+343:    /** Umbra STEP 84 (block F): request POST_NOTIFICATIONS at runtime on Android 13+.
+345:    private void requestPostNotificationsIfNeeded() {
+350:                        != androidx.core.content.ContextCompat.checkSelfPermission(ctx, Manifest.permission.POST_NOTIFICATIONS)) {
+352:                        androidx.core.app.ActivityCompat.requestPermissions(getParentActivity(),
+353:                                new String[]{Manifest.permission.POST_NOTIFICATIONS}, 1100);
+360:    /** Umbra STEP 84 (block B): start NotificationsService DIRECTLY as a foreground service.
+362:    private void startUmbraKeepAliveService() {
+375:    /** Umbra STEP 84 (block B): stop the Umbra keep-alive foreground service. */
+376:    private void stopUmbraKeepAliveService() {
+
+=== source grep — UmbraBootReceiver.java ===
+-rw-rw-r-- 1 z z 2575 Jul 14 14:30 /tmp/nx-apply/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBootReceiver.java
+16: * NagramX's own AppStartReceiver already listens for BOOT_COMPLETED + "org.telegram.start" but
+26: * Actions handled: BOOT_COMPLETED, MY_PACKAGE_REPLACED (app upgrade), org.telegram.start.
+34:        if (!Intent.ACTION_BOOT_COMPLETED.equals(action)
+35:                && !"android.intent.action.MY_PACKAGE_REPLACED".equals(action)
+36:                && !"org.telegram.start".equals(action)) {
+46:                if (!pm.isIgnoringBatteryOptimizations(context.getPackageName())) return;
+51:            i.putExtra("umbra_keepalive", true);
+53:                context.startForegroundService(i);
+
+=== manifest grep — permissions / queries / receiver / service ===
+30:    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+41:    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+57:    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+69:    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+99:    <queries>
+108:        <package android:name="com.transsion.phonemaster"/>
+109:        <package android:name="com.transsion.phonemanager"/>
+110:        <package android:name="com.transsion.autostartmanager"/>
+397:            android:foregroundServiceType="dataSync"
+409:            android:foregroundServiceType="dataSync"
+424:            android:foregroundServiceType="dataSync"
+430:            android:foregroundServiceType="mediaPlayback"
+436:            android:foregroundServiceType="dataSync"
+441:            android:foregroundServiceType="dataSync"
+447:            android:foregroundServiceType="dataSync"
+453:            android:foregroundServiceType="dataSync"
+459:            android:foregroundServiceType="dataSync"
+465:            android:foregroundServiceType="location|dataSync"
+471:            android:foregroundServiceType="camera|microphone|mediaPlayback|mediaProjection"
+477:            android:foregroundServiceType="mediaPlayback"
+482:            android:foregroundServiceType="mediaPlayback"
+492:            android:foregroundServiceType="dataSync"
+588:            android:foregroundServiceType="dataSync"
+604:            android:foregroundServiceType="dataSync"
+621:            android:foregroundServiceType="dataSync"
+676:            android:foregroundServiceType="connectedDevice">
+780:            android:name="org.telegram.umbra.UmbraBootReceiver"

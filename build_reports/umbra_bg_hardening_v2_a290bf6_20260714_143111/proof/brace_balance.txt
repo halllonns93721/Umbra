@@ -1,0 +1,9 @@
+=== Java brace balance (compile-safety proxy; diff MUST be 0) ===
+TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java: open=33 close=33 diff=0
+TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java: open=88 close=88 diff=0
+TMessagesProj/src/main/java/org/telegram/umbra/UmbraBootReceiver.java: open=10 close=10 diff=0
+
+=== XML well-formedness ===
+/src/main/AndroidManifest.xml: well-formed OK
+/src/main/res/values/strings_nax.xml: well-formed OK
+/src/main/res/values-ru-rRU/strings_nax.xml: well-formed OK
