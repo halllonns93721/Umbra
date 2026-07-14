@@ -37,6 +37,7 @@ for step in \
   83_background_hardening 84_background_hardening_v2 \
   85_background_ontimeout_android14 \
   86_background_keepalive_connection \
+  87_lockscreen_call_fullscreen_intent \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
