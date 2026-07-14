@@ -38,6 +38,8 @@ for step in \
   85_background_ontimeout_android14 \
   86_background_keepalive_connection \
   87_lockscreen_call_fullscreen_intent \
+  88_lockscreen_call_oem_perm \
+  89_build_row_umbra_stamp \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then

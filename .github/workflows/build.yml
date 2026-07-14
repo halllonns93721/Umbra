@@ -63,13 +63,19 @@ jobs:
           # persist between runs. (ccache lives in CCACHE_DIR outside the workspace
           # regardless.)
           clean: false
+          # fetch-depth: 2 so the Pack step can `git diff HEAD~1` for proof diffs
+          # (workflow_diff.txt, apply_all_diff.txt). Shallow depth-1 made HEAD~1 fail.
+          fetch-depth: 2
 
-      - name: Record buildkit (MyForkTelegram) short SHA
+      - name: Record buildkit (MyForkTelegram) short SHA + job start epoch
         id: bsha
         run: |
           echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
           echo "full=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
-          echo "::notice::Buildkit commit ${{ github.sha }} (short $(git rev-parse --short HEAD))"
+          # v7.2.1: capture the REAL job-start epoch (seconds) for the stale-APK assertion.
+          # github.run_id is constant per run; date +%s gives the actual wall-clock start.
+          echo "job_start_epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+          echo "::notice::Buildkit commit ${{ github.sha }} (short $(git rev-parse --short HEAD)); job_start_epoch=$(date +%s)"
 
       - name: Read fork pin
         id: pin
@@ -632,20 +638,26 @@ jobs:
           echo "APK mtime (epoch): $APK_MTIME ($(date -u -d @$APK_MTIME +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r $APK_MTIME +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '?'))"
 
           # --- ASSERT the APK was produced by THIS run: mtime must be >= job start ---
-          # job.started_at is an ISO-8601 timestamp; convert to epoch and compare.
-          JOB_START_ISO="${{ job.started_at }}"
-          JOB_START_EPOCH="$(date -u -d "$JOB_START_ISO" +%s 2>/dev/null || echo 0)"
+          # v7.2.1 proof-hardening: use the REAL job-start epoch captured at the first workflow
+          # step (steps.bsha.outputs.job_start_epoch = date +%s), not the unreliable job.started_at
+          # context (which resolved empty in v7.2.1 -> assertion fell back to midnight).
+          JOB_START_EPOCH="${{ steps.bsha.outputs.job_start_epoch }}"
+          if [ -z "$JOB_START_EPOCH" ] || [ "$JOB_START_EPOCH" -lt 1 ]; then
+            # Belt-and-suspenders fallback: github.run_started_at (ISO) -> epoch.
+            JOB_START_EPOCH="$(date -u -d "${{ github.run_started_at }}" +%s 2>/dev/null || echo 0)"
+          fi
+          echo "Job start epoch (real): $JOB_START_EPOCH"
           if [ -n "$JOB_START_EPOCH" ] && [ "$JOB_START_EPOCH" -gt 0 ]; then
             if [ "$APK_MTIME" -lt "$JOB_START_EPOCH" ]; then
               echo "ERROR: STALE APK — resolved APK mtime ($APK_MTIME) predates job start ($JOB_START_EPOCH). This is NOT the APK from THIS run. Aborting."
               echo "Resolved APK: $APK_ABS"
-              echo "Job started: $JOB_START_ISO (epoch $JOB_START_EPOCH)"
+              echo "Job start epoch: $JOB_START_EPOCH"
               exit 1
             else
               echo "ASSERT OK: APK mtime ($APK_MTIME) >= job start ($JOB_START_EPOCH) — fresh build."
             fi
           else
-            echo "WARNING: could not parse job.started_at ('$JOB_START_ISO') for mtime assertion; proceeding (sha256 still verified)."
+            echo "WARNING: could not determine job-start epoch for mtime assertion; proceeding (sha256 + steps.build.outputs.apk_path still verified)."
           fi
 
           # --- prepare the report bundle dir ---
@@ -708,13 +720,78 @@ jobs:
               extera-src/TMessagesProj/src/main/AndroidManifest.xml 2>&1
           } > "$BUNDLE_DIR/proof/source_grep.txt" 2>&1
 
-          # --- apply_all.sh diff (showing patch 87 LAST) ---
-          git -C . diff HEAD~1 -- patches/rebrand/apply_all.sh > "$BUNDLE_DIR/proof/apply_all_diff.txt" 2>&1 || true
+          # --- post-apply code regions [v7.2.1 proof-hardening: SEE that each edit landed] ---
+          # Print the ACTUAL code regions (not just symbol presence) so we can verify the row
+          # renders + is clickable. This is the proof that CI-green + symbol-present can't fake.
+          {
+            UBG=extera-src/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java
+            NSK=extera-src/TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoSettingsActivity.java
+            echo "=== POST-APPLY: rowFullScreenIntent BIND (onBindViewHolder, with setTextAndValue) ==="
+            grep -n -A9 "} else if (position == rowFullScreenIntent) {" "$UBG" | grep -A9 "REAL bind" | head -12
+            echo
+            echo "=== POST-APPLY: rowFullScreenIntent CLICK (onItemClick -> openUmbraLockScreenCallPerm) ==="
+            grep -n -A5 "openUmbraLockScreenCallPerm()" "$UBG" | head -12
+            echo
+            echo "=== POST-APPLY: openUmbraLockScreenCallPerm() helper (HiOS deep-link + guide dialog) ==="
+            grep -n "private void openUmbraLockScreenCallPerm\|com.transsion.phonemaster\|ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT\|ACTION_APPLICATION_DETAILS_SETTINGS\|UmbraBgFullScreenGuide\|UmbraBgFullScreenOpenSettings" "$UBG" | head -12
+            echo
+            echo "=== POST-APPLY: getItemViewType (explicit rowFullScreenIntent -> TextSettingsCell) ==="
+            grep -n -A5 "public int getItemViewType" "$UBG" | head -8
+            echo
+            echo "=== POST-APPLY: Build row UMBRA_BUILD binding (NekoSettingsActivity) ==="
+            grep -n "BuildConfig.UMBRA_BUILD\|buildStamp" "$NSK" | head -5
+            echo
+            echo "=== POST-APPLY: strings (EN + RU) ==="
+            grep -n "UmbraBgFullScreen" extera-src/TMessagesProj/src/main/res/values/strings_nax.xml extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml | head -20
+          } > "$BUNDLE_DIR/proof/post_apply_code_regions.txt" 2>&1
+          # Assert non-empty.
+          if [ ! -s "$BUNDLE_DIR/proof/post_apply_code_regions.txt" ]; then
+            echo "ERROR: post_apply_code_regions.txt is empty"; exit 1
+          fi
+
+          # --- apply_all.sh diff + new patch files (patches 88/89) [v7.2.1 proof-hardening] ---
+          # Try `git diff HEAD~1` (works now that fetch-depth:2). Fallback to `git show HEAD`.
+          # Assert non-empty OR "(no changes)" — NEVER a git error string.
+          {
+            echo "=== apply_all.sh diff (HEAD~1 -> HEAD) ==="
+            git -C . diff HEAD~1 -- patches/rebrand/apply_all.sh 2>/dev/null
+            if ! git -C . diff HEAD~1 -- patches/rebrand/apply_all.sh >/dev/null 2>&1; then
+              echo "(HEAD~1 unavailable; showing HEAD)"
+              git -C . show HEAD -- patches/rebrand/apply_all.sh 2>/dev/null
+            fi
+            echo
+            echo "=== new patch files in this commit (88/89) ==="
+            git -C . show HEAD --stat -- patches/rebrand/88_lockscreen_call_oem_perm.py patches/rebrand/89_build_row_umbra_stamp.py 2>/dev/null
+            echo
+            git -C . show HEAD -- patches/rebrand/88_lockscreen_call_oem_perm.py 2>/dev/null | head -40
+            echo "..."
+            git -C . show HEAD -- patches/rebrand/89_build_row_umbra_stamp.py 2>/dev/null | head -30
+          } > "$BUNDLE_DIR/proof/apply_all_diff.txt" 2>&1
+          # Assert: no git error string, and non-empty (or explicit "(no changes)").
+          if grep -qiE "fatal:|bad revision|not a git repository" "$BUNDLE_DIR/proof/apply_all_diff.txt"; then
+            echo "ERROR: apply_all_diff.txt contains a git error"; cat "$BUNDLE_DIR/proof/apply_all_diff.txt"; exit 1
+          fi
+          if [ ! -s "$BUNDLE_DIR/proof/apply_all_diff.txt" ]; then
+            echo "(no changes)" > "$BUNDLE_DIR/proof/apply_all_diff.txt"
+          fi
 
           # --- workflow diff (signing steps untouched + new Pack step) [v7.2.1 self-sufficient] ---
           # Show the diff of the workflow file vs the prior commit so the runner-side zip carries
           # proof that signing steps were NOT modified and the Pack step was added.
-          git -C . diff HEAD~1 -- .github/workflows/build.yml > "$BUNDLE_DIR/proof/workflow_diff.txt" 2>&1 || true
+          {
+            echo "=== workflow diff (HEAD~1 -> HEAD) — .github/workflows/build.yml ==="
+            git -C . diff HEAD~1 -- .github/workflows/build.yml 2>/dev/null
+            if ! git -C . diff HEAD~1 -- .github/workflows/build.yml >/dev/null 2>&1; then
+              echo "(HEAD~1 unavailable; showing HEAD)"
+              git -C . show HEAD -- .github/workflows/build.yml 2>/dev/null | head -60
+            fi
+          } > "$BUNDLE_DIR/proof/workflow_diff.txt" 2>&1
+          if grep -qiE "fatal:|bad revision|not a git repository" "$BUNDLE_DIR/proof/workflow_diff.txt"; then
+            echo "ERROR: workflow_diff.txt contains a git error"; cat "$BUNDLE_DIR/proof/workflow_diff.txt"; exit 1
+          fi
+          if [ ! -s "$BUNDLE_DIR/proof/workflow_diff.txt" ]; then
+            echo "(no changes)" > "$BUNDLE_DIR/proof/workflow_diff.txt"
+          fi
 
           # --- runner_pack_step_log.txt [v7.2.1 self-sufficient] ---
           # Capture the runner identity + resolved APK + assertion result + ls -la of the
