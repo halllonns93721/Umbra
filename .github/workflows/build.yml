@@ -750,22 +750,25 @@ jobs:
           fi
 
           # --- apply_all.sh diff + new patch files (patches 88/89) [v7.2.1 proof-hardening] ---
-          # Try `git diff HEAD~1` (works now that fetch-depth:2). Fallback to `git show HEAD`.
+          # Use `git rev-parse --verify HEAD~1` to check if the parent exists (fetch-depth:2 should
+          # provide it, but be defensive). If yes, `git diff HEAD~1`; else `git show HEAD`.
           # Assert non-empty OR "(no changes)" — NEVER a git error string.
+          HAS_PARENT="$(git -C . rev-parse --verify HEAD~1 2>/dev/null || echo "")"
           {
             echo "=== apply_all.sh diff (HEAD~1 -> HEAD) ==="
-            git -C . diff HEAD~1 -- patches/rebrand/apply_all.sh 2>/dev/null
-            if ! git -C . diff HEAD~1 -- patches/rebrand/apply_all.sh >/dev/null 2>&1; then
+            if [ -n "$HAS_PARENT" ]; then
+              git -C . diff HEAD~1 -- patches/rebrand/apply_all.sh 2>&1
+            else
               echo "(HEAD~1 unavailable; showing HEAD)"
-              git -C . show HEAD -- patches/rebrand/apply_all.sh 2>/dev/null
+              git -C . show HEAD -- patches/rebrand/apply_all.sh 2>&1
             fi
             echo
             echo "=== new patch files in this commit (88/89) ==="
-            git -C . show HEAD --stat -- patches/rebrand/88_lockscreen_call_oem_perm.py patches/rebrand/89_build_row_umbra_stamp.py 2>/dev/null
+            git -C . show HEAD --stat -- patches/rebrand/88_lockscreen_call_oem_perm.py patches/rebrand/89_build_row_umbra_stamp.py 2>&1
             echo
-            git -C . show HEAD -- patches/rebrand/88_lockscreen_call_oem_perm.py 2>/dev/null | head -40
+            git -C . show HEAD -- patches/rebrand/88_lockscreen_call_oem_perm.py 2>&1 | head -40
             echo "..."
-            git -C . show HEAD -- patches/rebrand/89_build_row_umbra_stamp.py 2>/dev/null | head -30
+            git -C . show HEAD -- patches/rebrand/89_build_row_umbra_stamp.py 2>&1 | head -30
           } > "$BUNDLE_DIR/proof/apply_all_diff.txt" 2>&1
           # Assert: no git error string, and non-empty (or explicit "(no changes)").
           if grep -qiE "fatal:|bad revision|not a git repository" "$BUNDLE_DIR/proof/apply_all_diff.txt"; then
@@ -780,10 +783,11 @@ jobs:
           # proof that signing steps were NOT modified and the Pack step was added.
           {
             echo "=== workflow diff (HEAD~1 -> HEAD) — .github/workflows/build.yml ==="
-            git -C . diff HEAD~1 -- .github/workflows/build.yml 2>/dev/null
-            if ! git -C . diff HEAD~1 -- .github/workflows/build.yml >/dev/null 2>&1; then
+            if [ -n "$HAS_PARENT" ]; then
+              git -C . diff HEAD~1 -- .github/workflows/build.yml 2>&1
+            else
               echo "(HEAD~1 unavailable; showing HEAD)"
-              git -C . show HEAD -- .github/workflows/build.yml 2>/dev/null | head -60
+              git -C . show HEAD -- .github/workflows/build.yml 2>&1 | head -60
             fi
           } > "$BUNDLE_DIR/proof/workflow_diff.txt" 2>&1
           if grep -qiE "fatal:|bad revision|not a git repository" "$BUNDLE_DIR/proof/workflow_diff.txt"; then
