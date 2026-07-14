@@ -36,6 +36,7 @@ for step in \
   81_bg_row_diagnostic 82_background_screen_l10n \
   83_background_hardening 84_background_hardening_v2 \
   85_background_ontimeout_android14 \
+  86_background_keepalive_connection \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
