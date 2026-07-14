@@ -64,6 +64,13 @@ jobs:
           # regardless.)
           clean: false
 
+      - name: Record buildkit (MyForkTelegram) short SHA
+        id: bsha
+        run: |
+          echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "full=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          echo "::notice::Buildkit commit ${{ github.sha }} (short $(git rev-parse --short HEAD))"
+
       - name: Read fork pin
         id: pin
         run: |
@@ -547,18 +554,21 @@ jobs:
         # storage. A DRAFT release does NOT create a git tag (tag ref is only created
         # on publish), so this honors the "no git tags" rule. The APK is retrieved
         # from this draft release by the build agent for delivery.
+        # NOTE: target_commitish MUST be a commit in MyForkTelegram (github.sha), NOT
+        # the NagramX base SHA (steps.sha.outputs.sha lives in risin42/NagramX).
         if: always() && steps.build.outputs.apk_name != ''
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tag_name: deliverable-${{ steps.sha.outputs.short }}
-          target_commitish: ${{ steps.sha.outputs.sha }}
-          name: Umbra deliverable ${{ steps.sha.outputs.short }}
+          tag_name: deliverable-${{ steps.bsha.outputs.short }}
+          target_commitish: ${{ github.sha }}
+          name: Umbra deliverable ${{ steps.bsha.outputs.short }}
           body: |
-            Umbra arm64-v8a release APK for commit ${{ steps.sha.outputs.sha }} (short ${{ steps.sha.outputs.short }}).
+            Umbra arm64-v8a release APK for MyForkTelegram commit ${{ steps.bsha.outputs.full }} (short ${{ steps.bsha.outputs.short }}).
             Draft release — created to bypass Actions artifact-storage quota. No git tag is created.
             Base: risin42/NagramX @ ${{ steps.sha.outputs.sha }}. Signed (alias umbra, v2).
+            In-app build stamp UMBRA_BUILD = ${{ steps.bsha.outputs.short }}-<run#>.
           draft: true
           prerelease: true
           files: ${{ steps.build.outputs.apk_name }}
