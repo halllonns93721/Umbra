@@ -700,10 +700,10 @@ jobs:
           } > "$BUNDLE_DIR/commands/commands.log"
 
           # --- device README ---
-          cat > "$BUNDLE_DIR/device/README.txt" <<'DVEOF'
-OPTIONAL - for the USER's real-phone screenshots only. The build agent must NOT
-put anything here and must NOT run any emulator/device test itself.
-DVEOF
+          printf '%s\n' \
+            "OPTIONAL - for the USER's real-phone screenshots only. The build agent must NOT" \
+            "put anything here and must NOT run any emulator/device test itself." \
+            > "$BUNDLE_DIR/device/README.txt"
 
           # --- fill 01_summary.json with real values if the incoming template has placeholders ---
           if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
