@@ -233,6 +233,8 @@ if os.path.exists(activity):
             }
             // Force adapter refresh so status updates immediately
             if (adapter != null) adapter.notifyDataSetChanged();
+            adapter.notifyItemChanged(position);
+            adapter.notifyItemChanged(rowStatus);
         } else if (position == rowDiscreetNotification) {'''
     new_keepalive_click = '''        if (position == rowKeepAlive) {
             // Umbra STEP 84 (block B root + F): start/stop NotificationsService DIRECTLY as a
@@ -253,6 +255,8 @@ if os.path.exists(activity):
             }
             // Force adapter refresh so status updates immediately
             if (adapter != null) adapter.notifyDataSetChanged();
+            adapter.notifyItemChanged(position);
+            adapter.notifyItemChanged(rowStatus);
         } else if (position == rowDiscreetNotification) {'''
     if 'Umbra STEP 84 (block B root + F)' not in s and old_keepalive_click in s:
         s = s.replace(old_keepalive_click, new_keepalive_click, 1)
