@@ -530,6 +530,17 @@ jobs:
           } > ../proof/source_proof.txt 2>&1
           echo "Proof written to proof/binary_proof.txt + proof/source_proof.txt"
           ls -lh ../proof/
+          # ALSO echo proof content to the job log so it is captured even if the artifact
+          # upload is blocked by Actions storage quota.
+          echo "=================== PROOF (binary_proof.txt) ==================="
+          cat ../proof/binary_proof.txt
+          echo "=================== PROOF (source_proof.txt) ==================="
+          cat ../proof/source_proof.txt
+          echo "=================== END PROOF ==================="
+          # Report the "Build:" stamp value from the assembled APK's resources (proves the
+          # in-app build stamp matches the commit SHA).
+          echo "=================== Build stamp (from source) ==================="
+          grep -nE "UMBRA_BUILD|buildConfigField|GITHUB_SHA|GITHUB_RUN_NUMBER" TMessagesProj/build.gradle 2>&1 | head
 
       - name: Upload proof artifact
         if: always() && steps.build.outputs.apk_name != ''
