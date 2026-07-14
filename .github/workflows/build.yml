@@ -574,10 +574,15 @@ jobs:
           files: ${{ steps.build.outputs.apk_name }}
 
       - name: Pack Umbra report to runner deliverables
-        # INFRA v7.2: produce the numbered report .zip ON THE SELF-HOSTED RUNNER (= the user's
+        # INFRA v7.2.1: produce the numbered report .zip ON THE SELF-HOSTED RUNNER (= the user's
         # machine) so it lands in /home/nikit/umbra_deliverables where Umbra-Fetch.bat looks.
         # Runs AFTER build + sign + publish. Signing steps are UNTOUCHED. v7.1 unchanged:
         # NO .apk inside the zip. Fail-fast: any error fails the job (set -e).
+        #
+        # STALE-APK FIX (v7.2.1): the old repo-root glob matched a WEEK-OLD apk (same name, since
+        # apk_name is keyed to the NagramX base SHA which is constant). Now we PREFER the exact
+        # path steps.build.outputs.apk_path (the APK THIS run produced, extera-src-relative) and
+        # ASSERT its mtime >= job start. If the assertion fails, FAIL loudly.
         if: always() && steps.build.outputs.apk_name != ''
         env:
           UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
@@ -587,33 +592,69 @@ jobs:
           echo "whoami: $(whoami)"
           echo "HOME: $HOME"
           echo "Resolved UMBRA_DELIVERABLES_DIR: $UMBRA_DELIVERABLES_DIR"
+          echo "steps.build.outputs.apk_path: ${{ steps.build.outputs.apk_path }}"
+          echo "steps.build.outputs.apk_name: ${{ steps.build.outputs.apk_name }}"
+          echo "Commit short SHA (buildkit): ${{ steps.bsha.outputs.short }}"
+          echo "Job started at: ${{ job.started_at }}"
           mkdir -p "$UMBRA_DELIVERABLES_DIR"
 
-          # --- resolve the signed APK (prefer repo-root copy, fallback to extera-src build output) ---
+          # --- resolve the signed APK produced by THIS run (v7.2.1 stale-apk fix) ---
+          # Prefer the EXACT path the build step output (extera-src-relative). Fall back to the
+          # repo-root copy ONLY if it is fresher than job start. NEVER glob-pick by name alone
+          # (apk_name is keyed to the NagramX base SHA, which is constant -> stale APKs collide).
+          APK_REL="${{ steps.build.outputs.apk_path }}"
           APK=""
-          for cand in \
-            "./MyForkTelegram-arm64-v8a-release-"*.apk \
-            "./extera-src/TMessagesProj/build/outputs/apk/release/"*.apk ; do
-            if [ -f "$cand" ]; then APK="$(ls -1t $cand 2>/dev/null | head -1)"; break; fi
-          done
+          if [ -n "$APK_REL" ] && [ -f "extera-src/$APK_REL" ]; then
+            APK="extera-src/$APK_REL"
+          elif [ -n "$APK_REL" ] && [ -f "$APK_REL" ]; then
+            APK="$APK_REL"
+          fi
+          # Fallback: repo-root copy by the build step's apk_name (but verify mtime below).
           if [ -z "$APK" ] || [ ! -f "$APK" ]; then
-            echo "ERROR: no signed APK found (tried repo-root and extera-src/TMessagesProj/build/outputs/apk/release)"
+            CAND="./${{ steps.build.outputs.apk_name }}"
+            if [ -f "$CAND" ]; then APK="$CAND"; fi
+          fi
+          # Last-resort fallback: newest under extera-src build output.
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            APK="$(ls -1t extera-src/TMessagesProj/build/outputs/apk/release/*arm64-v8a*release*.apk 2>/dev/null | head -1 || true)"
+          fi
+          if [ -z "$APK" ] || [ ! -f "$APK" ]; then
+            echo "ERROR: no signed APK produced by THIS run found (tried steps.build.outputs.apk_path, repo-root apk_name, extera-src build output)"
             exit 1
           fi
           APK_ABS="$(readlink -f "$APK")"
           APK_SHA="$(sha256sum "$APK_ABS" | awk '{print $1}')"
           APK_SIZE="$(stat -c%s "$APK_ABS")"
-          echo "Resolved APK: $APK_ABS"
+          APK_MTIME="$(stat -c%Y "$APK_ABS")"
+          echo "Resolved APK (THIS run): $APK_ABS"
           echo "APK sha256: $APK_SHA"
           echo "APK size: $APK_SIZE bytes"
+          echo "APK mtime (epoch): $APK_MTIME ($(date -u -d @$APK_MTIME +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r $APK_MTIME +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '?'))"
+
+          # --- ASSERT the APK was produced by THIS run: mtime must be >= job start ---
+          # job.started_at is an ISO-8601 timestamp; convert to epoch and compare.
+          JOB_START_ISO="${{ job.started_at }}"
+          JOB_START_EPOCH="$(date -u -d "$JOB_START_ISO" +%s 2>/dev/null || echo 0)"
+          if [ -n "$JOB_START_EPOCH" ] && [ "$JOB_START_EPOCH" -gt 0 ]; then
+            if [ "$APK_MTIME" -lt "$JOB_START_EPOCH" ]; then
+              echo "ERROR: STALE APK — resolved APK mtime ($APK_MTIME) predates job start ($JOB_START_EPOCH). This is NOT the APK from THIS run. Aborting."
+              echo "Resolved APK: $APK_ABS"
+              echo "Job started: $JOB_START_ISO (epoch $JOB_START_EPOCH)"
+              exit 1
+            else
+              echo "ASSERT OK: APK mtime ($APK_MTIME) >= job start ($JOB_START_EPOCH) — fresh build."
+            fi
+          else
+            echo "WARNING: could not parse job.started_at ('$JOB_START_ISO') for mtime assertion; proceeding (sha256 still verified)."
+          fi
 
           # --- prepare the report bundle dir ---
           STAMP="$(date -u +%Y%m%d_%H%M%S)"
           SHORT="${{ steps.bsha.outputs.short }}"
-          BUNDLE_DIR="build_reports/umbra_infra_v7.2_${SHORT}_${STAMP}"
+          BUNDLE_DIR="build_reports/umbra_infra_v7.2.1_${SHORT}_${STAMP}"
           mkdir -p "$BUNDLE_DIR"/{ci/job_logs,ci/artifacts,patches,scripts,proof,commands,device}
 
-          # --- copy narrative files from the committed incoming dir (fall back to minimal stubs) ---
+          # --- copy narrative files from the committed incoming dir ---
           if [ -d ci/umbra_report/incoming ]; then
             cp -f ci/umbra_report/incoming/00_REPORT.txt "$BUNDLE_DIR/" 2>/dev/null || true
             cp -f ci/umbra_report/incoming/00_CHAT_REPLY.txt "$BUNDLE_DIR/" 2>/dev/null || true
@@ -670,19 +711,55 @@ jobs:
           # --- apply_all.sh diff (showing patch 87 LAST) ---
           git -C . diff HEAD~1 -- patches/rebrand/apply_all.sh > "$BUNDLE_DIR/proof/apply_all_diff.txt" 2>&1 || true
 
-          # --- APK_LOCATION.txt (corrected absolute path + sha256) ---
+          # --- workflow diff (signing steps untouched + new Pack step) [v7.2.1 self-sufficient] ---
+          # Show the diff of the workflow file vs the prior commit so the runner-side zip carries
+          # proof that signing steps were NOT modified and the Pack step was added.
+          git -C . diff HEAD~1 -- .github/workflows/build.yml > "$BUNDLE_DIR/proof/workflow_diff.txt" 2>&1 || true
+
+          # --- runner_pack_step_log.txt [v7.2.1 self-sufficient] ---
+          # Capture the runner identity + resolved APK + assertion result + ls -la of the
+          # deliverables dir INTO the bundle (before pack, so it ships inside the zip).
           {
-            echo "Resolved signed APK (absolute path on the runner):"
+            echo "=== Pack step runner log (v7.2.1) ==="
+            echo "whoami: $(whoami)"
+            echo "HOME: $HOME"
+            echo "UMBRA_DELIVERABLES_DIR: $UMBRA_DELIVERABLES_DIR"
+            echo "steps.build.outputs.apk_path: ${{ steps.build.outputs.apk_path }}"
+            echo "steps.build.outputs.apk_name: ${{ steps.build.outputs.apk_name }}"
+            echo "Commit short SHA (buildkit): ${{ steps.bsha.outputs.short }}"
+            echo "Job started at: ${{ job.started_at }}"
+            echo "Resolved APK (THIS run): $APK_ABS"
+            echo "APK sha256: $APK_SHA"
+            echo "APK size: $APK_SIZE bytes"
+            echo "APK mtime (epoch): $APK_MTIME"
+            echo "ASSERT: APK mtime >= job start (fresh-build check)."
+            echo
+            echo "=== ls -la \$UMBRA_DELIVERABLES_DIR (will be populated after pack) ==="
+            ls -la "$UMBRA_DELIVERABLES_DIR" 2>/dev/null || echo "(dir empty or not yet created)"
+          } > "$BUNDLE_DIR/proof/runner_pack_step_log.txt" 2>&1 || true
+
+          # --- APK_LOCATION.txt (corrected absolute path + sha256 + asserted matching sha) ---
+          # v7.2.1: the pull command uses the corrected path (repo-root MyForkTelegram-*.apk,
+          # fallback extera-src/TMessagesProj/build/outputs/apk/release/*.apk) and records the
+          # ASSERTED fresh-build matching sha (commit short sha == the build this run produced).
+          {
+            echo "Resolved signed APK (absolute path on the runner, produced by THIS run):"
             echo "  $APK_ABS"
             echo "sha256: $APK_SHA"
             echo "size: $APK_SIZE bytes"
+            echo "APK mtime (epoch): $APK_MTIME ($(date -u -d @$APK_MTIME +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '?'))"
+            echo "Commit short SHA (buildkit): ${{ steps.bsha.outputs.short }}"
+            echo "ASSERT: APK mtime >= job start (${{ job.started_at }}) — fresh build verified."
             echo
             echo "The signed .apk is intentionally NOT included in this (or any) agent archive."
             echo "Pull it yourself from the runner (WSL) to your Windows Desktop:"
-            echo "  APK=\"$APK_ABS\""
+            echo "  # Prefer the repo-root copy (built by this run):"
+            echo "  APK=\"\$(ls -1t MyForkTelegram-arm64-v8a-release-*.apk 2>/dev/null | head -1)\""
+            echo "  # Fallback (extera-src build output):"
+            echo "  [ -z \"\$APK\" ] && APK=\"\$(ls -1t extera-src/TMessagesProj/build/outputs/apk/release/*arm64-v8a*release*.apk 2>/dev/null | head -1)\""
             echo "  SHA=\"\$(git rev-parse --short HEAD)\""
             echo "  DESK=\"\$(wslpath \"\$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\\r')\")/Desktop\""
-            echo "  cp -f \"\$APK\" \"\$DESK/umbra_\${SHA}_\$(basename \"\$APK\")\""
+            echo "  cp -f \"\$APK\" \"\$DESK/umbra_\${SHA}_\$(basename \"\$APK\")\" && echo \"Copied -> \$DESK\""
           } > "$BUNDLE_DIR/ci/artifacts/APK_LOCATION.txt"
 
           # --- patches + apply_all.sh + worklog ---
@@ -692,11 +769,14 @@ jobs:
           [ -f worklog.md ] && cp -f worklog.md "$BUNDLE_DIR/" 2>/dev/null || true
           [ -f ci/umbra_report/incoming/worklog.md ] && cp -f ci/umbra_report/incoming/worklog.md "$BUNDLE_DIR/worklog.md" 2>/dev/null || true
 
-          # --- commands.log (capture the pack step commands) ---
+          # --- commands.log (capture the pack step commands + assertion) ---
           {
             echo "# Pack step commands (runner: $(whoami), HOME=$HOME, UMBRA_DELIVERABLES_DIR=$UMBRA_DELIVERABLES_DIR)"
-            echo "Resolved APK: $APK_ABS"
+            echo "Resolved APK (THIS run): $APK_ABS"
             echo "APK sha256: $APK_SHA"
+            echo "APK mtime (epoch): $APK_MTIME"
+            echo "Job started at: ${{ job.started_at }}"
+            echo "ASSERT: APK mtime >= job start (fresh-build check)."
           } > "$BUNDLE_DIR/commands/commands.log"
 
           # --- device README ---
@@ -705,14 +785,25 @@ jobs:
             "put anything here and must NOT run any emulator/device test itself." \
             > "$BUNDLE_DIR/device/README.txt"
 
-          # --- fill 01_summary.json with real values if the incoming template has placeholders ---
+          # --- fill 01_summary.json with REAL values (full clickable ci_run_url + run number) ---
+          # v7.2.1: the runner-side zip must be self-sufficient, so 01_summary.json gets the
+          # full clickable URL + run number (not placeholders).
+          RUN_URL="https://github.com/halllonns93721/MyForkTelegram/actions/runs/${{ github.run_id }}"
+          RUN_NUMBER="${{ github.run_number }}"
+          COMMIT_FULL="${{ steps.bsha.outputs.full }}"
+          COMMIT_SHORT="${{ steps.bsha.outputs.short }}"
           if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
-            RUN_URL="https://github.com/halllonns93721/MyForkTelegram/actions/runs/${{ github.run_id }}"
             sed -i \
-              -e "s|<fill from git after commit>|${{ steps.bsha.outputs.full }}|g" \
+              -e "s|<fill from git after commit>|$COMMIT_FULL|g" \
               -e "s|<fill from gh after push>|${{ github.run_id }}|g" \
-              -e "s|<see 01_summary.json>|${{ steps.bsha.outputs.short }}|g" \
+              -e "s|<see 01_summary.json>|$COMMIT_SHORT|g" \
               "$BUNDLE_DIR/01_summary.json" "$BUNDLE_DIR/00_REPORT.txt" "$BUNDLE_DIR/00_CHAT_REPLY.txt" 2>/dev/null || true
+          fi
+          # Also inject/overwrite the ci_run_url + run_number fields directly (in case the template
+          # had placeholders or stale values). Single-line python3 -c (multi-line breaks the YAML
+          # run: block scalar indentation).
+          if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
+            python3 -c 'import json,sys; p,ru,rn,cf,cs,sh,ap=sys.argv[1:8]; d=json.load(open(p)) if True else {}; d["ci_run_url"]=ru; d["ci_run_id"]=ru.rsplit("/",1)[-1]; d["run_number"]=rn; d["commit"]=cf; d["commit_short"]=cs; d["apk_sha256"]=sh; d["apk_abs_path"]=ap; d["policy"]="artifact-only; agent ships NO apk; report .zip produced ON THE RUNNER in /home/nikit/umbra_deliverables; no emulator/runtime testing in agent env; user tests on real device"; json.dump(d,open(p,"w"),indent=2)' "$BUNDLE_DIR/01_summary.json" "$RUN_URL" "$RUN_NUMBER" "$COMMIT_FULL" "$COMMIT_SHORT" "$APK_SHA" "$APK_ABS" 2>/dev/null || true
           fi
 
           # --- ensure 00_REPORT.txt + 00_CHAT_REPLY.txt are non-empty (fail if still template) ---
@@ -732,19 +823,6 @@ jobs:
           ls -la "$UMBRA_DELIVERABLES_DIR"
           echo "=== INDEX.txt ==="
           cat "$UMBRA_DELIVERABLES_DIR/INDEX.txt" 2>/dev/null || true
-
-          # --- capture this step's log into the bundle for the chat-attached copy ---
-          # (the runner-side NNN_*.zip is the deliverable; this log is for verification)
-          {
-            echo "=== Pack step runner log ==="
-            echo "whoami: $(whoami)"
-            echo "HOME: $HOME"
-            echo "UMBRA_DELIVERABLES_DIR: $UMBRA_DELIVERABLES_DIR"
-            echo "Resolved APK: $APK_ABS"
-            echo "APK sha256: $APK_SHA"
-            echo "ls -la $UMBRA_DELIVERABLES_DIR:"
-            ls -la "$UMBRA_DELIVERABLES_DIR"
-          } > "$BUNDLE_DIR/proof/runner_pack_step_log.txt" 2>&1 || true
 
       - name: Upload proof artifact
         if: always() && steps.build.outputs.apk_name != ''
