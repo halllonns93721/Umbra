@@ -34,7 +34,7 @@ for step in \
   77_settings_title_overflow_fix 78_settings_overflow_fix_v2 \
   79_settings_cells_final 80_background_row_wire \
   81_bg_row_diagnostic 82_background_screen_l10n \
-  83_background_hardening \
+  83_background_hardening 84_background_hardening_v2 \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then

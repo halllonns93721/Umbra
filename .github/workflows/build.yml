@@ -488,6 +488,58 @@ jobs:
           BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           "$ANDROID_HOME/build-tools/$BT/apksigner" verify --verbose "$APK" || true
 
+      - name: Gather binary proof (aapt permissions + xmltree + apksigner cert + source grep)
+        working-directory: extera-src
+        run: |
+          set +e
+          APK="${{ steps.build.outputs.apk_path }}"
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          AAPT="$ANDROID_HOME/build-tools/$BT/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/$BT/apksigner"
+          mkdir -p ../proof
+          {
+            echo "=== APK ==="
+            ls -lh "$APK"
+            echo
+            echo "=== aapt dump permissions ==="
+            "$AAPT" dump permissions "$APK" 2>&1
+            echo
+            echo "=== aapt dump xmltree AndroidManifest.xml (service/receiver/queries/permissions) ==="
+            "$AAPT" dump xmltree "$APK" AndroidManifest.xml 2>&1
+            echo
+            echo "=== apksigner verify --verbose --print-certs (cert SHA-256 MUST be 49:39:4F:F6:3D:8D:B5:24:FF:E9:82:6F:58:B7:97:48:1A:5D:C5:1D:27:20:C2:97:8F:3A:3F:BD:51:88:D7:FB) ==="
+            "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1
+          } > ../proof/binary_proof.txt 2>&1
+          {
+            echo "=== source grep — NotificationsService.java ==="
+            grep -nE "START_STICKY|onTaskRemoved|startForeground|umbraKeepAlive|umbra_keepalive|Umbra STEP 84|onTimeout|setExactAndAllowWhileIdle|umbraIsBatteryExempt" \
+              TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java 2>&1
+            echo
+            echo "=== source grep — UmbraBackgroundActivity.java ==="
+            grep -nE "startUmbraKeepAliveService|stopUmbraKeepAliveService|requestPostNotificationsIfNeeded|umbraKeepAlive|POST_NOTIFICATIONS|Umbra STEP 84" \
+              TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java 2>&1
+            echo
+            echo "=== source grep — UmbraBootReceiver.java ==="
+            ls -l TMessagesProj/src/main/java/org/telegram/umbra/UmbraBootReceiver.java 2>&1
+            grep -nE "ACTION_BOOT_COMPLETED|MY_PACKAGE_REPLACED|org.telegram.start|umbra_keepalive|isIgnoringBatteryOptimizations|startForegroundService" \
+              TMessagesProj/src/main/java/org/telegram/umbra/UmbraBootReceiver.java 2>&1
+            echo
+            echo "=== manifest grep — permissions / queries / receiver / service ==="
+            grep -nE "POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|FOREGROUND_SERVICE_DATA_SYNC|<queries>|com.transsion|UmbraBootReceiver|foregroundServiceType|REQUEST_IGNORE_BATTERY" \
+              TMessagesProj/src/main/AndroidManifest.xml 2>&1
+          } > ../proof/source_proof.txt 2>&1
+          echo "Proof written to proof/binary_proof.txt + proof/source_proof.txt"
+          ls -lh ../proof/
+
+      - name: Upload proof artifact
+        if: always() && steps.build.outputs.apk_name != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: umbra-proof-${{ steps.sha.outputs.short }}
+          path: proof/
+          if-no-files-found: warn
+          retention-days: 30
+
       - name: Upload APK artifact (immediately after signing — always produced)
         if: always() && steps.build.outputs.apk_name != ''
         uses: actions/upload-artifact@v4
