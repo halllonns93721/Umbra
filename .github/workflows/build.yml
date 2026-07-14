@@ -771,7 +771,11 @@ jobs:
             echo "..."
             git -C . show HEAD -- patches/rebrand/89_build_row_umbra_stamp.py 2>/dev/null | head -30
           } > "$BUNDLE_DIR/proof/apply_all_diff.txt"
-          if grep -qiE "fatal:|bad revision|not a git repository" "$BUNDLE_DIR/proof/apply_all_diff.txt"; then
+          # Assert: no git error string. NOTE: anchor with ^fatal: / ^error: (git errors start at
+          # col 0); the diff content itself legitimately contains "fatal:" inside quoted grep
+          # patterns (e.g. our own grep -qiE "fatal:|bad revision"), so a substring match would
+          # false-positive. Only fail on a line that STARTS with the git error prefix.
+          if grep -qiE "^(fatal:|error: bad revision|not a git repository)" "$BUNDLE_DIR/proof/apply_all_diff.txt"; then
             echo "ERROR: apply_all_diff.txt contains a git error"; cat "$BUNDLE_DIR/proof/apply_all_diff.txt"; exit 1
           fi
           if [ ! -s "$BUNDLE_DIR/proof/apply_all_diff.txt" ]; then
@@ -788,7 +792,7 @@ jobs:
               git -C . show HEAD -- .github/workflows/build.yml 2>/dev/null | head -60
             fi
           } > "$BUNDLE_DIR/proof/workflow_diff.txt"
-          if grep -qiE "fatal:|bad revision|not a git repository" "$BUNDLE_DIR/proof/workflow_diff.txt"; then
+          if grep -qiE "^(fatal:|error: bad revision|not a git repository)" "$BUNDLE_DIR/proof/workflow_diff.txt"; then
             echo "ERROR: workflow_diff.txt contains a git error"; cat "$BUNDLE_DIR/proof/workflow_diff.txt"; exit 1
           fi
           if [ ! -s "$BUNDLE_DIR/proof/workflow_diff.txt" ]; then
