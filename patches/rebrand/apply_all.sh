@@ -41,6 +41,7 @@ for step in \
   88_lockscreen_call_oem_perm \
   89_build_row_umbra_stamp \
   90_lockscreen_call_deeplink_polish \
+  91_lockscreen_call_guide_honest \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
