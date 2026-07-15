@@ -683,8 +683,11 @@ jobs:
           AAPT2="$ANDROID_HOME/build-tools/$BT/aapt2"
           [ -x "$APKSIGNER" ] || APKSIGNER="java -jar $ANDROID_HOME/build-tools/$BT/lib/apksigner.jar"
 
-          # Extract version_code from aapt2 badging
-          VC="$("$AAPT2" dump badging "$APK_ABS" 2>/dev/null | grep -oP "versionCode='\K[0-9]+" | head -1)"
+          # Extract version_code from aapt2 badging (portable grep — no -oP which may not exist)
+          VC="$("$AAPT2" dump badging "$APK_ABS" 2>/dev/null | grep "versionCode=" | head -1 | sed "s/.*versionCode='//" | sed "s/'.*//" || true)"
+          if [ -z "$VC" ]; then
+            echo "ERROR: could not extract versionCode from aapt2 badging"; exit 1
+          fi
           echo "version_code from aapt2: $VC"
 
           {
@@ -699,11 +702,13 @@ jobs:
             "$AAPT2" dump badging "$APK_ABS" 2>&1 | head -8
             echo
             echo "=== aapt2 dump permissions ==="
-            "$AAPT2" dump permissions "$APK_ABS" 2>&1 | grep -iE "POST_NOTIFICATIONS|RECEIVE_BOOT|FOREGROUND_SERVICE|WAKE_LOCK|USE_FULL_SCREEN"
+            "$AAPT2" dump permissions "$APK_ABS" 2>&1 | grep -iE "POST_NOTIFICATIONS|RECEIVE_BOOT|FOREGROUND_SERVICE|WAKE_LOCK|USE_FULL_SCREEN" || true
           } > "$BUNDLE_DIR/proof/apksigner_aapt_proof.txt" 2>&1
           echo "$APK_SHA  $(basename "$APK_ABS")" > "$BUNDLE_DIR/proof/apk_sha256.txt"
 
           # --- F3: PATCH-AWARE source_grep ---
+          # set +e for proof blocks: grep returns non-zero when no matches (expected for regression tokens)
+          set +e
           # Parse the PATCH_MAX file for replace_exact labels (they describe what the patch changed),
           # plus always-include regression tokens that MUST be empty.
           {
@@ -868,6 +873,7 @@ jobs:
           }
 
           # --- F6: REPORT_AUDIT_OK gate ---
+          set -e  # re-enable fail-fast for the audit gate
           # Verify all required proof files are non-empty
           for pf in apksigner_aapt_proof.txt apk_sha256.txt source_grep.txt post_apply_code_regions.txt apply_all_diff.txt workflow_diff.txt runner_pack_step_log.txt APK_LOCATION.txt; do
             if [ ! -s "$BUNDLE_DIR/proof/$pf" ] && [ ! -s "$BUNDLE_DIR/ci/artifacts/$pf" ]; then
