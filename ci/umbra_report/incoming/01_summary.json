@@ -1,7 +1,7 @@
 {
   "patch_number": 94,
   "patch_name": "94_passcode_toggle_rebrand",
-  "phase": "infra_v8.3_surgical_delta",
+  "phase": "infra_v8.4_fatal_audit_gate",
   "commit": "<fill at enrich time>",
   "commit_short": "<fill at enrich time>",
   "branch": "rebrand/umbra",
@@ -19,6 +19,5 @@
     "key_algo": "RSA",
     "key_bits": 4096
   },
-  "tasks": [],
-  "_commit_marker": "fix4-apply-all-diff-e6"
+  "tasks": []
 }

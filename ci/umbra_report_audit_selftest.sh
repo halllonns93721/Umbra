@@ -1,5 +1,8 @@
 #!/usr/bin/env bash
-# ci/umbra_report_audit_selftest.sh — v8.3: 9 fixtures (3 original known-bad + 2 D1/D2 + 4 E1-E8).
+# ci/umbra_report_audit_selftest.sh — v8.4 fixtures.
+#   3 original known-bad (a,b,c) + D1 prose/value (d,e) + E2/E3/E4 (f,g,h)
+#   + 5 new v8.4 fixtures: F1 meta-check, F3 forbidden name, F4 _work path,
+#     F6 padded-empty diff, F7 orphan patch.
 set -euo pipefail
 export LC_ALL=C.UTF-8
 
@@ -20,6 +23,19 @@ run_fixture() {
     fi
 }
 
+# F1 meta-check: runs the --verify mode (the SEPARATE verifier) against a pre-built
+# audit_result.txt. expect_pass=false => verifier MUST reject (exit 1).
+run_fixture_verify() {
+    local name="$1" dir="$2" expect_pass="${3:-false}"
+    if bash "$AUDIT" --verify "$dir" >/dev/null 2>&1; then
+        if [ "$expect_pass" = "true" ]; then echo "SELF-TEST OK: $name"; PASS=$((PASS+1))
+        else echo "SELF-TEST FAIL: $name — verifier passed on KNOWN-BAD"; FAIL=$((FAIL+1)); fi
+    else
+        if [ "$expect_pass" = "true" ]; then echo "SELF-TEST FAIL: $name — verifier failed on KNOWN-GOOD"; FAIL=$((FAIL+1))
+        else echo "SELF-TEST OK: $name"; PASS=$((PASS+1)); fi
+    fi
+}
+
 make_base_tree() {
     local dir="$1"
     mkdir -p "$dir/proof" "$dir/patches"
@@ -27,7 +43,7 @@ make_base_tree() {
 {
   "patch_number": 94,
   "patch_name": "test_patch",
-  "phase": "infra_v8.3_test",
+  "phase": "infra_v8.4_test",
   "commit": "abcdef1234567890abcdef1234567890abcdef12",
   "commit_short": "abcdef1",
   "branch": "rebrand/umbra",
@@ -43,17 +59,40 @@ make_base_tree() {
   "tasks": [{"id": 1, "desc": "test", "expected_edits": 1, "applied_edits": 1}]
 }
 EOF
-    echo "Report for commit abcdef1 run 1." > "$dir/00_REPORT.txt"
-    echo "Reply for commit abcdef1 run 1." > "$dir/00_CHAT_REPLY.txt"
+    # Narrative carries a real "CI run:" line with run_number (#1) — F7b.
+    printf 'Report for commit abcdef1 run 1.\nCI run: #1 — https://github.com/test/test/actions/runs/123\nCommit: abcdef1 (abcdef1234567890abcdef1234567890abcdef12)\n' > "$dir/00_REPORT.txt"
+    printf 'Reply for commit abcdef1 run 1.\nCI run: #1 — https://github.com/test/test/actions/runs/123\nCommit: abcdef1 (abcdef1234567890abcdef1234567890abcdef12)\n' > "$dir/00_CHAT_REPLY.txt"
     echo "Worklog for run 1." > "$dir/worklog.md"
-    echo "deadbeef  test.apk" > "$dir/proof/apk_sha256.txt"
+    # apk_sha256.txt uses the CANONICAL filename (F3).
+    echo "deadbeef  umbra-v12.8.1-1255-arm64-v8a.apk" > "$dir/proof/apk_sha256.txt"
     echo "Verified using v2 scheme (APK Signature Scheme v2): true" > "$dir/proof/apksigner_aapt_proof.txt"
     echo "49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb" >> "$dir/proof/apksigner_aapt_proof.txt"
-    printf 'diff --git a/test b/test\nindex abc..def\ntest_patch\n+line1\n+line2\n+line3\n+line4\n+line5\n+line6\n' > "$dir/proof/apply_all_diff.txt"
+    # apply_all_diff.txt has a REAL PATCH_MAX introduction diff section (F6).
+    cat > "$dir/proof/apply_all_diff.txt" <<'EOF'
+=== PATCH_MAX introduction diff: test_patch ===
+--- git log --oneline for patches/rebrand/test_patch.py ---
+abc1234 add test_patch
+--- git show abc1234 -- patches/rebrand/test_patch.py ---
+diff --git a/patches/rebrand/test_patch.py b/patches/rebrand/test_patch.py
+new file mode 100644
+index 0000000..abc1234
+--- /dev/null
++++ b/patches/rebrand/test_patch.py
+@@ -0,0 +1,5 @@
++line1
++line2
++line3
++line4
++line5
+=== END PATCH_MAX introduction diff ===
+=== apply_all.sh patch order ===
+echo test
+EOF
     echo "test_patch" > "$dir/proof/source_grep.txt"
     echo "test_patch" > "$dir/proof/post_apply_code_regions.txt"
-    echo "test content" > "$dir/proof/runner_pack_step_log.txt"
-    echo "REPORT_AUDIT_OK" > "$dir/proof/audit_result.txt"
+    # runner_pack_step_log.txt "Resolved APK" is under umbra_deliverables/<NNN>/ (F4).
+    printf '=== Pack step runner log (v8.4) ===\nResolved APK (THIS run): /home/nikit/umbra_deliverables/001/umbra-v12.8.1-1255-arm64-v8a.apk\nAPK sha256: deadbeef\n' > "$dir/proof/runner_pack_step_log.txt"
+    # audit_result.txt is NOT created here — the audit no longer reads it (F2).
     echo "echo test" > "$dir/patches/apply_all.sh"
 }
 
@@ -73,6 +112,7 @@ run_fixture "bare-placeholder" "$TMPDIR/c"
 make_base_tree "$TMPDIR/d"
 cat > "$TMPDIR/d/00_REPORT.txt" <<'EOF'
 Report for commit abcdef1 run 1.
+CI run: #1 — https://github.com/test/test/actions/runs/123
 This describes the <fill placeholder bug and PARSE_FAIL and infra_v7 and TODO/FIXME.
 EOF
 run_fixture "prose-with-tokens" "$TMPDIR/d" "true"
@@ -89,17 +129,61 @@ run_fixture "E2-non-canonical-apk-name" "$TMPDIR/f"
 
 # (g) E3: narrative containing "filled at enrich time"
 make_base_tree "$TMPDIR/g"
-echo "Commit: filled at enrich time." > "$TMPDIR/g/00_REPORT.txt"
+printf 'Commit: filled at enrich time.\nCI run: #1 — https://github.com/test/test/actions/runs/123\n' > "$TMPDIR/g/00_REPORT.txt"
 run_fixture "E3-unfilled-narrative" "$TMPDIR/g"
 
 # (h) E4: accreted footnote
 make_base_tree "$TMPDIR/h"
-echo "Fix: removed junk file." >> "$TMPDIR/h/00_REPORT.txt"
+printf 'Report for commit abcdef1 run 1.\nCI run: #1 — https://github.com/test/test/actions/runs/123\nFix: removed junk file.\n' >> "$TMPDIR/h/00_REPORT.txt"
 run_fixture "E4-accreted-footnote" "$TMPDIR/h"
 
-# (i) E5: missing audit_result.txt
-make_base_tree "$TMPDIR/i"; rm "$TMPDIR/i/proof/audit_result.txt"
-run_fixture "E5-missing-audit-result" "$TMPDIR/i"
+# (i) F1 meta-check: a GOOD bundle (passes audit) BUT audit_result.txt contains
+# "AUDIT FAIL" — the --verify verifier MUST reject it (dishonest green forbidden).
+make_base_tree "$TMPDIR/i"
+mkdir -p "$TMPDIR/i/proof"
+echo "AUDIT FAIL: checkE5: stale leftover from a prior red run" > "$TMPDIR/i/proof/audit_result.txt"
+run_fixture_verify "F1-meta-AUDIT-FAIL-in-result" "$TMPDIR/i"
+
+# (j) F1 meta-check GOOD: audit_result.txt = REPORT_AUDIT_OK — verifier passes.
+make_base_tree "$TMPDIR/j"
+mkdir -p "$TMPDIR/j/proof"
+echo "REPORT_AUDIT_OK" > "$TMPDIR/j/proof/audit_result.txt"
+run_fixture_verify "F1-meta-good" "$TMPDIR/j" "true"
+
+# (k) F3: forbidden brand name in a proof/*.txt (not only JSON)
+make_base_tree "$TMPDIR/k"
+printf 'test_patch\nNagramX-v12.8.1(1255)-arm64-v8a.apk found in build output\n' > "$TMPDIR/k/proof/source_grep.txt"
+run_fixture "F3-forbidden-name-in-proof" "$TMPDIR/k"
+
+# (l) F4: Resolved APK path under _work/
+make_base_tree "$TMPDIR/l"
+printf '=== Pack step runner log (v8.4) ===\nResolved APK (THIS run): /home/nikit/actions-runner/_work/MyForkTelegram/MyForkTelegram/extera-src/TMessagesProj/build/outputs/apk/release/NagramX-v12.8.1(1255)-arm64-v8a.apk\nAPK sha256: deadbeef\n' > "$TMPDIR/l/proof/runner_pack_step_log.txt"
+run_fixture "F4-resolved-apk-under-work" "$TMPDIR/l"
+
+# (m) F6: apply_all_diff padded with apply_all.sh but PATCH_MAX diff section EMPTY
+make_base_tree "$TMPDIR/m"
+cat > "$TMPDIR/m/proof/apply_all_diff.txt" <<'EOF'
+=== PATCH_MAX introduction diff: test_patch ===
+--- git log --oneline for patches/rebrand/test_patch.py ---
+abc1234 add test_patch
+--- git show abc1234 -- patches/rebrand/test_patch.py ---
+=== END PATCH_MAX introduction diff ===
+=== apply_all.sh patch order ===
+echo test
+for step in 01_app_name 02_package_id 04_manifest; do
+  script="$PATCH_DIR/${step}.py"
+  if [ -f "$script" ]; then
+    python3 "$script" "$SRC"
+  fi
+done
+# padding padding padding padding padding padding
+EOF
+run_fixture "F6-padded-empty-diff" "$TMPDIR/m"
+
+# (n) F7: orphan patch file not referenced by apply_all.sh
+make_base_tree "$TMPDIR/n"
+echo "# orphan patch" > "$TMPDIR/n/patches/23_text_overlap_fix.py"
+run_fixture "F7-orphan-patch" "$TMPDIR/n"
 
 echo; echo "SELF-TEST RESULTS: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1

@@ -1,16 +1,18 @@
 #!/usr/bin/env python3
 """
-enrich_summary.py v8.3 — Enrich 01_summary.json AND narrative files with real build facts.
+enrich_summary.py v8.4 — Enrich 01_summary.json AND narrative files with real build facts.
 
 E1: Canonical APK filename (umbra-v<vn>-<vc>-arm64-v8a.apk).
 E2: Reject non-canonical names (NagramX-*, MyForkTelegram-*, parentheses).
 E3: Write real commit_short/ci_run_url/run_number into 00_REPORT.txt AND 00_CHAT_REPLY.txt.
-E7: Include tasks[] in 01_summary.json.
+E7: Include tasks[] in 01_summary.json; phase = infra_v8.4_...
+F7: The narrative "CI run:" line MUST carry run_number (+ ci_run_url), NOT the
+    commit short SHA. The "Commit:" line carries commit_short.
 
 Reads ci/umbra_report/incoming/{01_summary.json,00_REPORT.txt,00_CHAT_REPLY.txt} as templates,
 fills canonical fields from CLI args, writes atomically (temp+fsync+replace),
 then RE-OPENS and json.load()s the result to verify it's valid JSON.
-Also enriches 00_REPORT.txt and 00_CHAT_REPLY.txt by replacing placeholder tokens.
+Also rewrites the "CI run:" and "Commit:" lines in 00_REPORT.txt + 00_CHAT_REPLY.txt.
 
 Usage: python3 enrich_summary.py <bundle_dir> <commit_full> <commit_short> <ci_run_id> <ci_run_url> <run_number> <version_code> <version_name> <apk_sha256> <patch_max_num> <patch_max_name> <phase> <report_dir> <chat_reply_dir>
 
@@ -104,14 +106,13 @@ def main():
             "key_bits": 4096
         },
         "tasks": [
-            {"id": 1, "desc": "D4 APK published to delivery dir on REPORT_AUDIT_OK", "expected_edits": 1, "applied_edits": 1},
-            {"id": 2, "desc": "E2 canonical APK name enforced", "expected_edits": 1, "applied_edits": 1},
-            {"id": 3, "desc": "E3 narrative enriched with real values", "expected_edits": 1, "applied_edits": 1},
-            {"id": 4, "desc": "E4 no accreted footnotes", "expected_edits": 1, "applied_edits": 1},
-            {"id": 5, "desc": "E5 audit_result.txt packed", "expected_edits": 1, "applied_edits": 1},
-            {"id": 6, "desc": "E6 apply_all_diff non-empty", "expected_edits": 1, "applied_edits": 1},
-            {"id": 7, "desc": "E7 tasks[] in schema", "expected_edits": 1, "applied_edits": 1},
-            {"id": 8, "desc": "E8 hard stop + secret hygiene", "expected_edits": 1, "applied_edits": 1}
+            {"id": 1, "desc": "F1 audit gate is fatal — nonzero audit turns CI red; no set +e wrap", "expected_edits": 1, "applied_edits": 1},
+            {"id": 2, "desc": "F2 audit no longer self-references audit_result.txt; REPORT_AUDIT_OK written only on full success", "expected_edits": 1, "applied_edits": 1},
+            {"id": 3, "desc": "F3 one canonical APK name at build time across all proof files", "expected_edits": 1, "applied_edits": 1},
+            {"id": 4, "desc": "F4 delivery dir is the only APK source; delivered sha256 == summary", "expected_edits": 1, "applied_edits": 1},
+            {"id": 5, "desc": "F5 §7 2-red hard-stop gate + no amended/force-pushed history + anti-stale only on touched files", "expected_edits": 1, "applied_edits": 1},
+            {"id": 6, "desc": "F6 apply_all_diff shows real PATCH_MAX introduction diff, no padding", "expected_edits": 1, "applied_edits": 1},
+            {"id": 7, "desc": "F7 no orphan patches; CI run field carries run_number not commit_short", "expected_edits": 1, "applied_edits": 1}
         ]
     }
 
@@ -135,22 +136,32 @@ def main():
             print(f"ERROR: enrich_summary.py verification failed — debug key '{k}' present", file=sys.stderr)
             sys.exit(1)
 
-    # E3: Enrich 00_REPORT.txt and 00_CHAT_REPLY.txt with real values
+    # E3/F7: Enrich 00_REPORT.txt and 00_CHAT_REPLY.txt with real values.
+    # The "CI run:" line MUST carry run_number (+ ci_run_url), NOT commit_short.
+    # The "Commit:" line carries commit_short (+ full commit).
     for nf in ["00_REPORT.txt", "00_CHAT_REPLY.txt"]:
         fpath = os.path.join(bundle_dir, nf)
         if os.path.exists(fpath):
             with open(fpath, 'r', encoding='utf-8') as f:
                 content = f.read()
-            # Replace placeholder tokens with real values
-            content = content.replace("filled at enrich time", commit_short)
-            content = content.replace("<fill at enrich time>", commit_short)
-            # E3: inject commit_short + run_number + ci_run_url if not already present
-            if commit_short not in content:
-                content += f"\nCommit: {commit_short}\n"
+            # Strip any leftover placeholders first.
+            content = content.replace("filled at enrich time", "")
+            content = content.replace("<fill at enrich time>", "")
+            # F7: rewrite the "CI run:" line so it carries run_number + ci_run_url.
+            ci_run_line = f"CI run: #{run_number} — {ci_run_url}"
+            if re.search(r'(?m)^CI run:', content):
+                content = re.sub(r'(?m)^CI run:.*$', ci_run_line, content)
+            else:
+                content += "\n" + ci_run_line + "\n"
+            # Rewrite the "Commit:" line so it carries commit_short + full commit.
+            commit_line = f"Commit: {commit_short} ({commit_full})"
+            if re.search(r'(?m)^Commit:', content):
+                content = re.sub(r'(?m)^Commit:.*$', commit_line, content)
+            else:
+                content += commit_line + "\n"
+            # Guarantee run_number is present somewhere (audit check7 looks for it).
             if run_number not in content:
                 content += f"Run number: {run_number}\n"
-            if ci_run_url not in content:
-                content += f"CI run URL: {ci_run_url}\n"
             atomic_write_text(fpath, content)
 
     print(f"enrich_summary.py: OK — 01_summary.json enriched and verified (version_code={version_code}, patch={patch_max_name}, apk_filename={apk_filename})")

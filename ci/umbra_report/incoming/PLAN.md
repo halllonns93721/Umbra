@@ -66,3 +66,21 @@ Will NOT touch:
 (q) apply_all_diff.txt was headers-only — FIXED by E6: audit requires >5 non-header lines + PATCH_MAX.
 (r) 01_summary.json was missing tasks[] and had stale phase — FIXED by E7: enrich includes tasks[]; audit rejects stale v8.1 phase.
 (s) §7 hard stop was advisory text, not enforced — FIXED by E8: documented as hard rule; PAT sourced from env not inline.
+
+## v8.4 ADDENDUM to §1.3 KNOWN-FAILURE REGISTER
+(t) DISHONEST GREEN — build 016 (92106cc, run #156) was GREEN while proof/audit_result.txt contained "AUDIT FAIL: checkE5". The audit capture was wrapped in `set +e`, so the audit's exit 1 could not fail the job. FIXED by F1: the audit runs under `set -e` (no set +e wrap); `AUDIT_RC=$?; [ $AUDIT_RC -ne 0 ] && exit 1`; a `--verify` meta-check forbids a green job whose packed proof contains "AUDIT FAIL".
+(u) E5 was SELF-REFERENTIAL — checkE5 grepped proof/audit_result.txt for REPORT_AUDIT_OK, the very file the audit's stdout was redirected into. At check time the string was not there yet (printed only on success, 2 lines later), so checkE5 ALWAYS failed. FIXED by F2: the audit evaluates all checks over the bundle EXCLUDING audit_result.txt; only on full success does it print REPORT_AUDIT_OK; the "contains REPORT_AUDIT_OK" assertion is done by the separate `--verify` verifier reading the FINISHED file.
+(v) Three names for one APK persisted — umbra-* only in JSON; NagramX-* in apk_sha256.txt + apksigner proof + pack log; MyForkTelegram-* in the .bat. FIXED by F3: the build output is renamed to the canonical umbra-v<vn>-<vc>-arm64-v8a.apk at PRODUCE time; checkF3 greps every proof/*.txt for NagramX-/MyForkTelegram-/(NNN) and FAILS.
+(w) D4/E1 was half-done — the canonical APK sat in the delivery dir but the pack log + .bat still resolved from _work/. FIXED by F4: the delivery dir is the ONLY APK source; the canonical APK is delivered FIRST, then resolved/hashed from there; the .bat Source line points at the delivery dir; the delivered sha256 == summary.apk_sha256.
+(x) §7 stop-after-2 was violated (5 red runs #151→#155). FIXED by F5: a counter file in the delivery dir (keyed by branch + PATCH_MAX) hard-stops the 3rd attempt; rewritten history is forbidden (previous delivered tip must be an ancestor of HEAD); the anti-stale check now compares ONLY files THIS commit touched (a workflow-only fix commit no longer needs narrative re-authoring — removing the --amend incentive).
+(y) apply_all_diff.txt was padded (empty PATCH_MAX diff + apply_all.sh content to clear the >5-line threshold). FIXED by F6: the file now carries the REAL introduction diff of PATCH_MAX (git show <adding-commit> -- patches/<PATCH_MAX>.py) between explicit markers; checkF6 FAILS if the PATCH_MAX diff section is empty/headers-only.
+(z) 9 orphan patch files (23,32,36,46,48,50,52,54,56) not referenced by apply_all.sh; the "CI run:" field showed the commit short SHA, not the run number. FIXED by F7: orphans deleted; checkF7a fails on any orphan; enrich_summary.py writes run_number into the "CI run:" line; checkF7b fails if the line lacks run_number or equals commit_short.
+
+## v8.4 ADDENDUM to §1.5 DEFINITION OF DONE (acceptance)
+10. The CI job color EQUALS the audit exit code. proof/audit_result.txt contains REPORT_AUDIT_OK and does NOT contain "AUDIT FAIL" on green. (F1+F2)
+11. ONE canonical umbra-v<ver>-<vc>-arm64-v8a.apk name appears in the build output, all packed proof/*.txt, the .bat, and 01_summary.json. No NagramX-/MyForkTelegram-/(NNN) anywhere in packed proof. (F3)
+12. The pack-log "Resolved APK (THIS run)" path and the .bat Source line both resolve the APK from umbra_deliverables/<NNN>/, never _work/. The delivered file's sha256 == 01_summary.json.apk_sha256. (F4)
+13. The §7 counter enforces the 2-red ceiling (3rd attempt hard-stops at the gate). No amended/force-pushed history (previous tip is an ancestor of HEAD). A workflow-only fix commit passes without narrative re-authoring. (F5)
+14. apply_all_diff.txt shows a REAL PATCH_MAX introduction diff (diff --git / @@ / ^+ lines), not headers-only padding. (F6)
+15. No orphan patches/NN_*.py. The "CI run:" line carries run_number, not commit_short. (F7)
+16. Self-test: 14 fixtures pass, including the 5 new (F1 meta via --verify, F3 forbidden name, F4 _work path, F6 padded-empty, F7 orphan).

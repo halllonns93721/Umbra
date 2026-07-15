@@ -1,15 +1,47 @@
 #!/usr/bin/env bash
-# ci/umbra_report_audit.sh — Semantic audit v8.3.
-# E1: APK delivery path must be under umbra_deliverables (not _work/).
-# E2: apk_filename must match ^umbra-v<vn>-<vc>-arm64-v8a\.apk$.
-# E3: 00_REPORT/00_CHAT_REPLY must contain real commit_short + run_number (not "filled at enrich time").
-# E4: No accreted footnotes (lines matching ^Fix: or ^CI fix: in narrative).
-# E5: proof/audit_result.txt must exist + contain REPORT_AUDIT_OK.
-# E6: apply_all_diff.txt must be non-empty and contain PATCH_MAX (not just headers).
-# E7: 01_summary.json must include tasks[]; phase must not be stale (infra_v8.1 on a v8.3 run).
-# E8: (hard stop + secret hygiene enforced by workflow, not this script)
+# ci/umbra_report_audit.sh — Semantic audit v8.4.
+#
+# F2: This audit NEVER reads proof/audit_result.txt (the file its own stdout is
+#     redirected into). It evaluates pass/fail over the bundle EXCLUDING that
+#     file. On full success it prints "REPORT_AUDIT_OK" as its final stdout line
+#     (the workflow captures that into proof/audit_result.txt). On any failure it
+#     prints "AUDIT FAIL: <msg>" and exits 1. The "audit_result.txt exists and
+#     contains REPORT_AUDIT_OK" packaging assertion is done by a SEPARATE
+#     verifier in the workflow (build.yml), never by this script.
+# F3: checkF3 — no proof/*.txt (except audit_result.txt) may contain
+#     "NagramX-", "MyForkTelegram-", or a parenthesised-number APK filename.
+# F4: checkF4 — proof/runner_pack_step_log.txt "Resolved APK (THIS run)" path
+#     must be under umbra_deliverables/<NNN>/, never under _work/.
+# F6: checkF6 — proof/apply_all_diff.txt must contain a REAL introduction diff
+#     of PATCH_MAX (not headers-only padding).
+# F7: checkF7a — every packed patches/NN_*.py must be referenced by apply_all.sh
+#     (no orphans). checkF7b — the narrative "CI run:" line must carry
+#     run_number, not the commit short SHA.
+# (carried) E2 canonical apk_filename; E3 real commit_short/run_number in
+#     narrative; E4 no accreted ^(Fix|CI fix): footnotes; E7 tasks[] + fresh phase.
 set -euo pipefail
 export LC_ALL=C.UTF-8
+
+# --- F1/F2: --verify mode (the SEPARATE verifier, never run by the audit on its
+# own not-yet-written stdout). It reads the FINISHED proof/audit_result.txt and
+# asserts: contains REPORT_AUDIT_OK AND does NOT contain "AUDIT FAIL". This is
+# the meta-check that forbids a green job whose packed proof still says FAIL. ---
+if [ "${1:-}" = "--verify" ]; then
+    V_TREE="${2:?usage: umbra_report_audit.sh --verify <packed-tree-dir>}"
+    AR="$V_TREE/proof/audit_result.txt"
+    [ -f "$AR" ] || { echo "VERIFY FAIL: audit_result.txt missing"; exit 1; }
+    [ -s "$AR" ] || { echo "VERIFY FAIL: audit_result.txt empty"; exit 1; }
+    if grep -q "AUDIT FAIL" "$AR"; then
+        echo "VERIFY FAIL: audit_result.txt contains 'AUDIT FAIL' — dishonest green forbidden"
+        exit 1
+    fi
+    if ! grep -q "REPORT_AUDIT_OK" "$AR"; then
+        echo "VERIFY FAIL: REPORT_AUDIT_OK not in audit_result.txt"
+        exit 1
+    fi
+    echo "VERIFY OK"
+    exit 0
+fi
 
 TREE="${1:?usage: umbra_report_audit.sh <packed-tree-dir> <repo-root>}"
 REPO_ROOT="${2:-.}"
@@ -17,20 +49,23 @@ cd "$TREE"
 
 FAIL() { echo "AUDIT FAIL: $1"; exit 1; }
 
+# Helper: list proof/*.txt EXCLUDING audit_result.txt (which this script writes).
+proof_txts() { find proof -maxdepth 1 -type f -name '*.txt' ! -name 'audit_result.txt' 2>/dev/null | sort; }
+
 # 1. JSON PARSE
 python3 -c "import json; json.load(open('01_summary.json'))" 2>/dev/null || FAIL "check1: 01_summary.json is not valid JSON"
 
-# 2. SCHEMA: all canonical keys present + non-empty; NO unknown keys; tasks[] present
+# 2. SCHEMA: all canonical keys present + non-empty; NO unknown debug keys; tasks[] present
 python3 -c '
 import json, sys
 d = json.load(open("01_summary.json"))
 required = {"patch_number","patch_name","phase","commit","commit_short","branch","ci_run_id","ci_run_url","run_number","version_code","version_name","package","apk_sha256","apk_filename","signing","tasks"}
 actual = set(d.keys())
 missing = required - actual
-extra = actual - required
 if missing: print(f"MISSING_KEYS: {missing}"); sys.exit(1)
-for k in extra:
-    if k.startswith("ci_fix") or k.startswith("template_version"): print(f"DEBUG_KEY: {k}"); sys.exit(1)
+for k in actual - required:
+    if k.startswith("ci_fix") or k.startswith("template_version") or k.startswith("_commit_marker"):
+        print(f"DEBUG_KEY: {k}"); sys.exit(1)
 s = d.get("signing", {})
 for sk in ["scheme_v2","cert_sha256","key_algo","key_bits"]:
     if sk not in s or not s[sk]: print(f"SIGNING_MISSING: {sk}"); sys.exit(1)
@@ -38,7 +73,6 @@ for k in required:
     if k == "signing" or k == "tasks": continue
     v = d.get(k)
     if v is None or v == "": print(f"EMPTY: {k}"); sys.exit(1)
-# E7: tasks[] must be a non-empty list
 if not isinstance(d.get("tasks"), list) or len(d["tasks"]) == 0:
     print("EMPTY_TASKS"); sys.exit(1)
 ' 2>/dev/null || FAIL "check2: schema validation failed"
@@ -47,26 +81,32 @@ if not isinstance(d.get("tasks"), list) or len(d["tasks"]) == 0:
 VC_JSON="$(python3 -c 'import json; print(json.load(open("01_summary.json"))["version_code"])' 2>/dev/null)"
 APK_FN="$(python3 -c 'import json; print(json.load(open("01_summary.json"))["apk_filename"])' 2>/dev/null)"
 echo "$APK_FN" | grep -q "$VC_JSON" || FAIL "check3: version_code ($VC_JSON) not in apk_filename ($APK_FN)"
-# E2: canonical name pattern
-echo "$APK_FN" | grep -qE '^umbra-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-arm64-v8a\.apk$' || FAIL "check3/E2: apk_filename ($APK_FN) does not match canonical pattern ^umbra-v<vn>-<vc>-arm64-v8a.apk$"
-echo "$APK_FN" | grep -qE 'NagramX|MyForkTelegram|\(' && FAIL "check3/E2: apk_filename ($APK_FN) contains forbidden name/parentheses" || true
+echo "$APK_FN" | grep -qE '^umbra-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-arm64-v8a\.apk$' \
+  || FAIL "check3/E2: apk_filename ($APK_FN) does not match canonical ^umbra-v<vn>-<vc>-arm64-v8a.apk$"
+echo "$APK_FN" | grep -qE 'NagramX|MyForkTelegram|\(' \
+  && FAIL "check3/E2: apk_filename ($APK_FN) contains forbidden name/parentheses" || true
 
-# 4. SHA MATCH
+# 4. SHA MATCH (apk_sha256.txt hash == JSON apk_sha256)
 SHA_JSON="$(python3 -c 'import json; print(json.load(open("01_summary.json"))["apk_sha256"])' 2>/dev/null)"
 SHA_FILE="$(awk '{print $1}' proof/apk_sha256.txt 2>/dev/null || echo '')"
-[ "$SHA_JSON" = "$SHA_FILE" ] || FAIL "check4: apk_sha256 mismatch (json=$SHA_JSON file=$SHA_FILE)"
+[ -n "$SHA_JSON" ] && [ "$SHA_JSON" = "$SHA_FILE" ] \
+  || FAIL "check4: apk_sha256 mismatch (json=$SHA_JSON file=$SHA_FILE)"
 
 # 5. SIGN
-grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" proof/apksigner_aapt_proof.txt 2>/dev/null || FAIL "check5: apksigner v2 not true"
-grep -q "49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb" proof/apksigner_aapt_proof.txt 2>/dev/null || FAIL "check5: cert SHA-256 not found in proof"
+grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" proof/apksigner_aapt_proof.txt 2>/dev/null \
+  || FAIL "check5: apksigner v2 not true"
+grep -q "49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb" proof/apksigner_aapt_proof.txt 2>/dev/null \
+  || FAIL "check5: cert SHA-256 not found in proof"
 
-# 6. PHASE FRESH + E7: phase must not be stale (infra_v7 or infra_v8.1 on a v8.3 run)
+# 6. PHASE FRESH + E7: phase must not be stale (infra_v7 / v8.1 / v8.2 / v8.3 on a v8.4 run)
 PHASE="$(python3 -c 'import json; print(json.load(open("01_summary.json"))["phase"])' 2>/dev/null)"
 echo "$PHASE" | grep -qE "^infra_v7" && FAIL "check6: phase is stale ($PHASE)"
-echo "$PHASE" | grep -qE "^infra_v8\.1" && FAIL "check6/E7: phase is stale v8.1 ($PHASE) on a v8.3 run"
+echo "$PHASE" | grep -qE "^infra_v8\.1([_.]|$)" && FAIL "check6/E7: phase is stale v8.1 ($PHASE)"
+echo "$PHASE" | grep -qE "^infra_v8\.2([_.]|$)" && FAIL "check6/E7: phase is stale v8.2 ($PHASE)"
+echo "$PHASE" | grep -qE "^infra_v8\.3([_.]|$)" && FAIL "check6/E7: phase is stale v8.3 ($PHASE) on a v8.4 run"
 [ -n "$PHASE" ] || FAIL "check6: phase is empty"
 
-# 7. NO PLACEHOLDERS in VALUES + E3: narrative must contain real values
+# 7. NO PLACEHOLDERS in VALUES + E3: narrative must carry real commit_short + run_number
 python3 -c '
 import json, sys, re
 d = json.load(open("01_summary.json"))
@@ -77,46 +117,61 @@ for k, v in d.items():
     if v.startswith("infra_v7"): print(f"STALE: {k}={v}"); sys.exit(1)
     if "<fill" in v: print(f"PLACEHOLDER: {k}={v}"); sys.exit(1)
     if re.match(r"^\s*<[^>]*>\s*$", v): print(f"BARE_PLACEHOLDER: {k}={v}"); sys.exit(1)
-# E3: 00_REPORT.txt and 00_CHAT_REPLY.txt must NOT contain "filled at enrich time"
 for nf in ["00_REPORT.txt", "00_CHAT_REPLY.txt"]:
     try:
         content = open(nf, encoding="utf-8").read()
-        if "filled at enrich time" in content: print(f"UNFILLED_PLACEHOLDER in {nf}"); sys.exit(1)
-        # Must contain the real commit_short + run_number from 01_summary.json
-        cs = d.get("commit_short", "")
-        rn = d.get("run_number", "")
-        if cs and cs not in content: print(f"MISSING_COMMIT_SHORT in {nf}"); sys.exit(1)
-        if rn and rn not in content: print(f"MISSING_RUN_NUMBER in {nf}"); sys.exit(1)
     except FileNotFoundError:
-        pass
+        continue
+    if "filled at enrich time" in content: print(f"UNFILLED_PLACEHOLDER in {nf}"); sys.exit(1)
+    cs = d.get("commit_short", "")
+    rn = d.get("run_number", "")
+    if cs and cs not in content: print(f"MISSING_COMMIT_SHORT in {nf}"); sys.exit(1)
+    if rn and rn not in content: print(f"MISSING_RUN_NUMBER in {nf}"); sys.exit(1)
 ' 2>/dev/null || FAIL "check7/E3: placeholder in values or narrative missing real commit_short/run_number"
 
-# 8. ANTI-STALE (workflow-resolved; skipped in standalone audit)
+# 8. ANTI-STALE (workflow-resolved; not checked in standalone audit)
 
-# 9. PATCH-AWARE PROOF + E6: apply_all_diff must be non-empty + name PATCH_MAX
+# 9. PATCH-AWARE PROOF + F6: apply_all_diff must carry a REAL PATCH_MAX introduction diff
 PATCH_MAX="$(python3 -c 'import json; d=json.load(open("01_summary.json")); print(d["patch_name"])' 2>/dev/null)"
 grep -q "$PATCH_MAX" proof/source_grep.txt 2>/dev/null || FAIL "check9: PATCH_MAX not in source_grep.txt"
 grep -q "$PATCH_MAX" proof/post_apply_code_regions.txt 2>/dev/null || FAIL "check9: PATCH_MAX not in post_apply_code_regions.txt"
 grep -q "$PATCH_MAX" proof/apply_all_diff.txt 2>/dev/null || FAIL "check9/E6: PATCH_MAX not in apply_all_diff.txt"
-# E6: apply_all_diff must have more than just headers (at least 5 non-comment lines)
-NON_HEADER="$(grep -cvE '^=|^$|^---' proof/apply_all_diff.txt 2>/dev/null || echo 0)"
-[ "$NON_HEADER" -gt 5 ] || FAIL "check9/E6: apply_all_diff.txt is headers-only ($NON_HEADER non-header lines)"
 
-# 10. MANIFEST + E5: audit_result.txt required
+# F6: the PATCH_MAX introduction-diff SECTION must contain real diff content (not headers-only).
+python3 -c '
+import sys, re
+txt = open("proof/apply_all_diff.txt", encoding="utf-8", errors="replace").read()
+m = re.search(r"=== PATCH_MAX introduction diff:.*?===\n(.*?)=== END PATCH_MAX introduction diff ===",
+              txt, flags=re.DOTALL)
+if not m:
+    print("F6_NO_SECTION"); sys.exit(1)
+section = m.group(1)
+# Real diff content: a diff --git line, a hunk header @@, or an added/removed content line.
+has_real = bool(re.search(r"^diff --git ", section, re.MULTILINE) or
+                re.search(r"^@@", section, re.MULTILINE) or
+                re.search(r"^\+[^+]", section, re.MULTILINE) or
+                re.search(r"^-[^-]", section, re.MULTILINE))
+if not has_real:
+    print("F6_EMPTY_DIFF"); sys.exit(1)
+' 2>/dev/null || FAIL "checkF6: PATCH_MAX introduction-diff section is empty/headers-only (padded, not a real diff)"
+
+# 10. MANIFEST (audit_result.txt is verified by the workflow, NOT here — F2)
 for f in 00_REPORT.txt 00_CHAT_REPLY.txt 01_summary.json worklog.md; do
     [ -f "$f" ] || FAIL "check10: missing required file $f"
 done
 [ -d "patches" ] || FAIL "check10: missing patches/ dir"
 [ -d "proof" ] || FAIL "check10: missing proof/ dir"
-for f in proof/apk_sha256.txt proof/apksigner_aapt_proof.txt proof/apply_all_diff.txt proof/source_grep.txt proof/post_apply_code_regions.txt proof/runner_pack_step_log.txt proof/audit_result.txt; do
-    [ -f "$f" ] || FAIL "check10/E5: missing required proof file $f"
+for f in proof/apk_sha256.txt proof/apksigner_aapt_proof.txt proof/apply_all_diff.txt \
+         proof/source_grep.txt proof/post_apply_code_regions.txt proof/runner_pack_step_log.txt; do
+    [ -f "$f" ] || FAIL "check10: missing required proof file $f"
     [ -s "$f" ] || FAIL "check10: proof file $f is empty"
 done
-for junk in ci/artifacts/APK_LOCATION.txt commands/commands.log device/README.txt scripts/collect_umbra_report.sh proof/workflow_diff.txt PLAN.md; do
+for junk in ci/artifacts/APK_LOCATION.txt commands/commands.log device/README.txt \
+            scripts/collect_umbra_report.sh proof/workflow_diff.txt PLAN.md; do
     [ -e "$junk" ] && FAIL "check10: junk file present: $junk"
 done
 
-# 11. PLAN PRESENT (repo-only)
+# 11. PLAN PRESENT (repo-only — D2)
 PLAN_PATH="$REPO_ROOT/ci/umbra_report/incoming/PLAN.md"
 [ -s "$PLAN_PATH" ] || FAIL "check11: PLAN.md missing in repo"
 grep -q "1.1 PROBLEM RESTATEMENT" "$PLAN_PATH" || FAIL "check11: PLAN.md missing header 1.1"
@@ -126,23 +181,72 @@ grep -q "1.4 ALTERNATIVES CONSIDERED" "$PLAN_PATH" || FAIL "check11: PLAN.md mis
 grep -q "1.5 DEFINITION OF DONE" "$PLAN_PATH" || FAIL "check11: PLAN.md missing header 1.5"
 grep -q "1.6 BLAST RADIUS" "$PLAN_PATH" || FAIL "check11: PLAN.md missing header 1.6"
 
-# 12. REGRESSION TOKENS
+# 12. REGRESSION TOKENS (must be EMPTY in source_grep)
 grep -qE '\browAppLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12: rowAppLock in source_grep"
 grep -qE '\browInstantLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12: rowInstantLock in source_grep"
 grep -qE '\bUmbraAppLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12: UmbraAppLock in source_grep"
 grep -qE '\bUmbraInstantLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12: UmbraInstantLock in source_grep"
 grep -q "Настройках N" proof/source_grep.txt 2>/dev/null && FAIL "check12: brand leftover in source_grep"
 
-# 13. NO || true
+# 13. NO || true in packed apply_all.sh
 [ -f "patches/apply_all.sh" ] || FAIL "check13: apply_all.sh not in packed tree"
 grep -q '|| true' patches/apply_all.sh 2>/dev/null && FAIL "check13: || true found in apply_all.sh"
 
-# E4: NO ACCRETED FOOTNOTES in narrative
+# E4: NO ACCRETED FOOTNOTES in narrative (trailing "Fix:" / "CI fix:" lines)
 for nf in 00_REPORT.txt 00_CHAT_REPLY.txt worklog.md; do
     grep -qE '^(Fix|CI fix):' "$nf" 2>/dev/null && FAIL "checkE4: accreted footnote found in $nf" || true
 done
 
-# E5: audit_result.txt must contain REPORT_AUDIT_OK
-grep -q "REPORT_AUDIT_OK" proof/audit_result.txt 2>/dev/null || FAIL "checkE5: REPORT_AUDIT_OK not in proof/audit_result.txt"
+# F3: ONE canonical APK name — no proof/*.txt (except audit_result.txt) may carry a
+# forbidden brand name or a parenthesised-number APK filename.
+while IFS= read -r pf; do
+    [ -n "$pf" ] || continue
+    if grep -qE 'NagramX-|MyForkTelegram-' "$pf" 2>/dev/null; then
+        FAIL "checkF3: forbidden brand name (NagramX-/MyForkTelegram-) in $pf"
+    fi
+    if grep -qE '\([0-9]+\)[^[:space:]]*\.apk|\.apk[^[:space:]]*\([0-9]+\)' "$pf" 2>/dev/null; then
+        FAIL "checkF3: parenthesised-number APK filename in $pf"
+    fi
+done < <(proof_txts)
+# apk_sha256.txt filename (2nd field) must be the canonical name, not a brand name.
+APK_SHA_FN="$(awk '{print $2}' proof/apk_sha256.txt 2>/dev/null || echo '')"
+echo "$APK_SHA_FN" | grep -qE '^umbra-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-arm64-v8a\.apk$' \
+  || FAIL "checkF3: apk_sha256.txt filename ($APK_SHA_FN) is not canonical"
 
+# F4: DELIVERY DIR IS THE ONLY APK SOURCE — "Resolved APK (THIS run)" must be under
+# umbra_deliverables/<NNN>/, never under _work/.
+RESOLVED_LINE="$(grep -E '^Resolved APK \(THIS run\):' proof/runner_pack_step_log.txt 2>/dev/null | head -1 || true)"
+[ -n "$RESOLVED_LINE" ] || FAIL "checkF4: 'Resolved APK (THIS run)' line not found in runner_pack_step_log.txt"
+echo "$RESOLVED_LINE" | grep -q '_work/' \
+  && FAIL "checkF4: Resolved APK path is under _work/ (must be under umbra_deliverables/<NNN>/)"
+echo "$RESOLVED_LINE" | grep -qE 'umbra_deliverables/[0-9]+/' \
+  || FAIL "checkF4: Resolved APK path is not under umbra_deliverables/<NNN>/"
+
+# F7a: NO ORPHAN PATCHES — every packed patches/NN_*.py must be referenced by apply_all.sh.
+if [ -f patches/apply_all.sh ]; then
+    REFERENCED="$(grep -oE '\b[0-9]{2}_[a-zA-Z_]+' patches/apply_all.sh 2>/dev/null | sed 's/_.*//' | sort -u || true)"
+    for pypath in patches/[0-9][0-9]_*.py; do
+        [ -e "$pypath" ] || continue
+        nn="$(basename "$pypath" | sed 's/_.*//')"
+        if ! echo "$REFERENCED" | grep -qxF "$nn"; then
+            FAIL "checkF7a: orphan patch $(basename "$pypath") not referenced by apply_all.sh"
+        fi
+    done
+fi
+
+# F7b: the narrative "CI run:" line must carry run_number, not the commit short SHA.
+RUN_NUMBER="$(python3 -c 'import json; print(json.load(open("01_summary.json"))["run_number"])' 2>/dev/null)"
+COMMIT_SHORT="$(python3 -c 'import json; print(json.load(open("01_summary.json"))["commit_short"])' 2>/dev/null)"
+for nf in 00_REPORT.txt 00_CHAT_REPLY.txt; do
+    CI_LINE="$(grep -E '^CI run:' "$nf" 2>/dev/null | head -1 || true)"
+    [ -n "$CI_LINE" ] || FAIL "checkF7b: 'CI run:' line not found in $nf"
+    echo "$CI_LINE" | grep -qF "$RUN_NUMBER" \
+      || FAIL "checkF7b: 'CI run:' line in $nf does not contain run_number ($RUN_NUMBER) — got: $CI_LINE"
+    # If the line is exactly "CI run: <commit_short>." it is wrong.
+    if [ -n "$COMMIT_SHORT" ] && echo "$CI_LINE" | grep -qE "^CI run:[[:space:]]*${COMMIT_SHORT}([[:space:]]|$)"; then
+        FAIL "checkF7b: 'CI run:' line in $nf shows commit_short ($COMMIT_SHORT), not run_number"
+    fi
+done
+
+# ALL CHECKS PASSED — print the success token as the final stdout line (F2).
 echo "REPORT_AUDIT_OK"

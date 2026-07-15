@@ -141,39 +141,41 @@ EOF
 }
 
 cmd_pack() {
-  local dir="${1:?usage: pack <dir>}"
+  # v8.4/F4: pack <dir> [out_zip] — zips the bundle to <out_zip> (absolute path,
+  # typically $DELIVERABLES_DIR/<NNN>/<base>.zip). If out_zip is omitted, falls
+  # back to the legacy flat $DELIVERABLES_DIR/<NNN>_<base>.zip behaviour.
+  local dir="${1:?usage: pack <dir> [out_zip]}"
+  local out_zip="${2:-}"
   [ -d "$dir" ] || die "folder not found: $dir"
   [ -s "$dir/00_REPORT.txt" ] || die "00_REPORT.txt is empty - write the report first"
   grep -q 'agent must OVERWRITE' "$dir/00_REPORT.txt" && die "00_REPORT.txt is still the template - write real content"
   [ -s "$dir/00_CHAT_REPLY.txt" ] || die "00_CHAT_REPLY.txt is missing/empty - paste your final chat message"
   grep -q 'agent must OVERWRITE' "$dir/00_CHAT_REPLY.txt" && die "00_CHAT_REPLY.txt is still the template - paste your real chat message"
-  [ -s "$dir/commands/commands.log" ] || echo "WARNING: commands/commands.log is empty - log every command + output" >&2
-  [ -n "$(ls -A "$dir/proof" 2>/dev/null)" ] || echo "WARNING: proof/ is empty - add CI static proof (apksigner/aapt/grep)" >&2
 
   local base parent
   base="$(basename "$dir")"
   parent="$(cd "$(dirname "$dir")" && pwd)"
 
   # --- REPORT archive only: no .apk ever ships from the agent -----------------
-  # D2/v8.2: remove the entire ci/ directory from the bundle (junk per §4 manifest allowlist).
-  # The APK_LOCATION.txt, commands/, device/ dirs are NOT in the allowlist.
   rm -rf "$dir/apk" "$dir/ci" "$dir/commands" "$dir/device" "$dir/scripts"
 
-  # --- determine the next sequential number ----------------------------------
-  mkdir -p "$DELIVERABLES_DIR"
-  local last next
-  last="$(find "$DELIVERABLES_DIR" -maxdepth 1 -name '[0-9][0-9][0-9]_*.zip' 2>/dev/null \
-          | sed -E 's#.*/([0-9]{3})_.*#\1#' | sort -n | tail -1)"
-  if [ -z "$last" ]; then next="001"; else next="$(printf '%03d' $((10#$last + 1)))"; fi
-
   # --- build the REPORT .zip -------------------------------------------------
-  # Prefer the `zip` CLI; fall back to `python3 -m zipfile` if `zip` is not installed
-  # (the self-hosted runner may not have `zip` in PATH).
-  local report_zip
-  report_zip="$parent/${base}.zip"
+  local report_zip legacy_next="" store_report_abs=""
+  if [ -n "$out_zip" ]; then
+    report_zip="$out_zip"
+  else
+    # legacy flat behaviour: assign NNN, write $DELIVERABLES_DIR/<NNN>_<base>.zip
+    mkdir -p "$DELIVERABLES_DIR"
+    local last
+    last="$(find "$DELIVERABLES_DIR" -maxdepth 1 -name '[0-9][0-9][0-9]_*.zip' 2>/dev/null \
+            | sed -E 's#.*/([0-9]{3})_.*#\1#' | sort -n | tail -1)"
+    if [ -z "$last" ]; then legacy_next="001"; else legacy_next="$(printf '%03d' $((10#$last + 1)))"; fi
+    report_zip="$DELIVERABLES_DIR/${legacy_next}_${base}.zip"
+  fi
   rm -f "$report_zip"
+  mkdir -p "$(dirname "$report_zip")"
   if command -v zip >/dev/null 2>&1; then
-    ( cd "$parent" && zip -r "${base}.zip" "$base" >/dev/null )
+    ( cd "$parent" && zip -r "$report_zip" "$base" >/dev/null )
   else
     python3 - "$parent" "$base" "$report_zip" <<'PYEOF'
 import os, sys, zipfile
@@ -187,30 +189,21 @@ with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
 PYEOF
   fi
   [ -s "$report_zip" ] || { echo "ERROR: failed to create $report_zip (neither zip nor python3 zipfile worked)" >&2; exit 1; }
+  store_report_abs="$(cd "$(dirname "$report_zip")" && pwd)/$(basename "$report_zip")"
 
-  local numbered_report store_report_abs
-  numbered_report="$DELIVERABLES_DIR/${next}_${base}.zip"
-  cp -f "$report_zip" "$numbered_report"
-  store_report_abs="$(cd "$DELIVERABLES_DIR" && pwd)/${next}_${base}.zip"
-  printf '%s  %s  (report, run: %s)\n' "$next" "${base}.zip" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-    >> "$DELIVERABLES_DIR/INDEX.txt"
+  # --- INDEX.txt (append a line; works for both <NNN>/ subdir and flat) -------
+  if [ -n "$legacy_next" ]; then
+    printf '%s  %s  (report, run: %s)\n' "$legacy_next" "${base}.zip" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      >> "$DELIVERABLES_DIR/INDEX.txt"
+  else
+    printf '%s  (report, run: %s)\n' "${base}.zip" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+      >> "$(dirname "$store_report_abs")/INDEX.txt" 2>/dev/null || true
+  fi
 
   echo "============================================================"
-  echo " DONE. ATTACH THE REPORT ZIP DIRECTLY INTO THE CHAT (#${next}):"
-  echo "------------------------------------------------------------"
-  echo "       $report_zip"
-  echo " (No .apk inside - the agent ships no APK. Do NOT leave it in a"
-  echo "  workspace/database folder.)"
-  echo "------------------------------------------------------------"
-  echo " Ordered store (#${next}):"
+  echo " DONE. REPORT ZIP:"
   echo "       $store_report_abs"
-  echo " Index: $(cd "$DELIVERABLES_DIR" && pwd)/INDEX.txt"
-  echo "------------------------------------------------------------"
-  echo " USER: pull the latest-commit .apk to Windows Desktop from WSL:"
-  echo "   APK=\$(ls -1t TMessagesProj/build/outputs/apk/release/*.apk | head -1)"
-  echo "   SHA=\$(git rev-parse --short HEAD)"
-  echo "   DESK=\$(wslpath \"\$(cmd.exe /c 'echo %USERPROFILE%' | tr -d '\\r')\")/Desktop"
-  echo "   cp -f \"\$APK\" \"\$DESK/umbra_\${SHA}_\$(basename \"\$APK\")\""
+  echo " (No .apk inside - the agent ships no APK in the report archive.)"
   echo "============================================================"
 }
 
