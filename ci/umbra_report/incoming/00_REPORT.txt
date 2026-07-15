@@ -14,3 +14,5 @@
 - Commit: filled at enrich time.
 - CI run: filled at enrich time.
 - No git tags. Draft release deleted.
+
+Iteration: apply_all_diff now shows full apply_all.sh content + directory listing (E6 fix).

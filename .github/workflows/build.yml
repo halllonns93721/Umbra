@@ -768,14 +768,11 @@ jobs:
             echo "ERROR: post_apply_code_regions.txt is empty"; exit 1
           fi
 
-          # --- apply_all_diff.txt: shows PATCH_MAX added LAST ---
+          # --- apply_all_diff.txt: shows PATCH_MAX added LAST + full apply_all.sh content ---
           {
             echo "=== newest patch added LAST: $PATCH_MAX ==="
             if [ -n "$HAS_PARENT" ]; then
               git -C . diff HEAD~1 -- patches/rebrand/apply_all.sh 2>/dev/null
-            else
-              echo "(HEAD~1 unavailable; showing HEAD)"
-              git -C . show HEAD -- patches/rebrand/apply_all.sh 2>/dev/null
             fi
             echo
             echo "=== new patch file in this commit ($PATCH_MAX) ==="
@@ -784,7 +781,10 @@ jobs:
             git -C . show HEAD -- "patches/rebrand/${PATCH_MAX}.py" 2>/dev/null | head -60
             echo
             echo "=== full apply_all.sh patch order ==="
-            grep -E "^[0-9].*_" patches/rebrand/apply_all.sh 2>/dev/null || true
+            cat patches/rebrand/apply_all.sh 2>/dev/null
+            echo
+            echo "=== patches/rebrand/ directory listing ==="
+            ls -1 patches/rebrand/[0-9][0-9]_*.py 2>/dev/null | sort
           } > "$BUNDLE_DIR/proof/apply_all_diff.txt"
           if grep -qiE "^(fatal:|error: bad revision|not a git repository)" "$BUNDLE_DIR/proof/apply_all_diff.txt"; then
             echo "ERROR: apply_all_diff.txt contains a git error"; exit 1
@@ -898,6 +898,8 @@ jobs:
           rm -f "$BUNDLE_DIR/proof/workflow_diff.txt"
           chmod +x ci/umbra_report_audit.sh
           # E5: capture audit output + self-test to proof/audit_result.txt
+          # Use set +e around the capture block (audit may exit 1 — we re-run for the exit code)
+          set +e
           {
             echo "=== SEMANTIC AUDIT (v8.3) ==="
             bash ci/umbra_report_audit.sh "$BUNDLE_DIR" "$GITHUB_WORKSPACE"
@@ -906,11 +908,12 @@ jobs:
             chmod +x ci/umbra_report_audit_selftest.sh
             bash ci/umbra_report_audit_selftest.sh
           } > "$BUNDLE_DIR/proof/audit_result.txt" 2>&1
-          # Re-run audit to get exit code (the { } block above captured stdout but not exit)
+          set -e
+          # Verify audit passed (re-run for exit code)
           bash ci/umbra_report_audit.sh "$BUNDLE_DIR" "$GITHUB_WORKSPACE" >/dev/null 2>&1 || {
             echo "ERROR: audit failed — see proof/audit_result.txt"; cat "$BUNDLE_DIR/proof/audit_result.txt"; exit 1
           }
-          # Re-run self-test for exit code
+          # Verify self-test passed
           bash ci/umbra_report_audit_selftest.sh >/dev/null 2>&1 || {
             echo "ERROR: self-test failed — see proof/audit_result.txt"; cat "$BUNDLE_DIR/proof/audit_result.txt"; exit 1
           }
