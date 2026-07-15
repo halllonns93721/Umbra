@@ -15,3 +15,5 @@ Fix: remove workflow_diff.txt from bundle.
 Fix: absolute REPO_ROOT for PLAN.md check.
 
 Fix: check12 self-match on echo header.
+
+Fix: check12 self-match on brand-leftover echo.

@@ -19,3 +19,5 @@ Fix: also remove proof/workflow_diff.txt from bundle (check10 caught it).
 Fix: pass GITHUB_WORKSPACE as absolute REPO_ROOT to audit (check11 couldn't find PLAN.md after cd to bundle dir).
 
 Fix: removed echo line that named regression tokens (check12 self-matched).
+
+Fix: removed brand-leftover echo header that self-matched check12.

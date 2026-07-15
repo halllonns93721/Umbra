@@ -729,7 +729,7 @@ jobs:
             echo "--- removed-symbols check (should show EMPTY) ---"
             grep -rn "rowAppLock\|rowInstantLock\|UmbraLock\|UmbraAppLock\|UmbraInstantLock" extera-src/TMessagesProj/src/main/java/ extera-src/TMessagesProj/src/main/res/values/strings_nax.xml extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml 2>/dev/null | grep -v "${PATCH_MAX}\|__pycache__" || echo "(EMPTY — correct)"
             echo
-            echo "--- «Настройках N» (MUST be EMPTY) ---"
+            echo "--- brand leftover check (should show EMPTY) ---"
             grep -rn "Настройках N" extera-src/TMessagesProj/src/main/res/ 2>/dev/null || echo "(EMPTY — correct)"
             echo
             echo "=== manifest grep ==="

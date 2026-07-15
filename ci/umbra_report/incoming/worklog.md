@@ -23,3 +23,5 @@ Fix: remove workflow_diff.txt from bundle (check10).
 Fix: GITHUB_WORKSPACE as REPO_ROOT (check11).
 
 Fix: check12 self-match (echo named the tokens).
+
+Fix: check12 self-match on brand-leftover echo header.
