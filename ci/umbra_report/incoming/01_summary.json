@@ -11,5 +11,6 @@
   "ci_fix3": "moved set -e before python enrichment",
   "ci_fix4": "debug python enrichment",
   "ci_fix5": "explicit f.close()",
-  "ci_fix6": "json.dumps+write+debug"
+  "ci_fix6": "json.dumps+write+debug",
+  "ci_fix7": "temp+fsync+replace"
 }
