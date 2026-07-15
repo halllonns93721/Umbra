@@ -892,6 +892,9 @@ jobs:
           }
 
           # --- §9: SEMANTIC AUDIT (ci/umbra_report_audit.sh) ---
+          # D2/v8.2: remove junk dirs from the bundle BEFORE the audit (the collector used to do this,
+          # but the audit runs BEFORE the collector — so we must clean here).
+          rm -rf "$BUNDLE_DIR/ci" "$BUNDLE_DIR/commands" "$BUNDLE_DIR/device" "$BUNDLE_DIR/scripts"
           # Run the 14-check semantic audit against the packed tree BEFORE zipping.
           # The audit uses json.load (not grep) to verify JSON validity + schema.
           chmod +x ci/umbra_report_audit.sh

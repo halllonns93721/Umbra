@@ -7,3 +7,5 @@ Done — INFRA v8.2: surgical delta to v8.1. Fixed the 4 false-positive audit fa
 - CI run: filled at enrich time.
 - REPORT_AUDIT_OK printed on the runner.
 - No git tags. Draft release deleted.
+
+Fix: clean junk dirs before audit.

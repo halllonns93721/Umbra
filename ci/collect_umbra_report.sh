@@ -155,26 +155,9 @@ cmd_pack() {
   parent="$(cd "$(dirname "$dir")" && pwd)"
 
   # --- REPORT archive only: no .apk ever ships from the agent -----------------
-  # Strip any binary so the single report .zip stays small. The USER copies the
-  # real .apk from the runner build output to Windows themselves (see header).
-  rm -rf "$dir/apk"                                   # no dedicated apk/ folder
-  find "$dir/ci/artifacts" -iname '*.apk' -delete 2>/dev/null || true
-  # v7.2.1: do NOT clobber an enriched APK_LOCATION.txt already written by the CI step
-  # (which has the resolved absolute path + sha256 + asserted matching sha). Only write
-  # the default template if no such file exists yet. Also fix the pull command path
-  # (repo-root MyForkTelegram-*.apk, fallback extera-src/TMessagesProj/build/outputs/apk/release/*.apk).
-  if [ ! -s "$dir/ci/artifacts/APK_LOCATION.txt" ]; then
-    cat > "$dir/ci/artifacts/APK_LOCATION.txt" <<'EOF'
-The signed .apk is intentionally NOT included in this (or any) agent archive.
-Pull it yourself from the runner (WSL) to your Windows Desktop:
-
-  APK="$(ls -1t MyForkTelegram-arm64-v8a-release-*.apk 2>/dev/null | head -1)"
-  [ -z "$APK" ] && APK="$(ls -1t extera-src/TMessagesProj/build/outputs/apk/release/*arm64-v8a*release*.apk 2>/dev/null | head -1)"
-  SHA="$(git rev-parse --short HEAD)"
-  DESK="$(wslpath "$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\r')")/Desktop"
-  cp -f "$APK" "$DESK/umbra_${SHA}_$(basename "$APK")"
-EOF
-  fi
+  # D2/v8.2: remove the entire ci/ directory from the bundle (junk per §4 manifest allowlist).
+  # The APK_LOCATION.txt, commands/, device/ dirs are NOT in the allowlist.
+  rm -rf "$dir/apk" "$dir/ci" "$dir/commands" "$dir/device" "$dir/scripts"
 
   # --- determine the next sequential number ----------------------------------
   mkdir -p "$DELIVERABLES_DIR"
