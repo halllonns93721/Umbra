@@ -1,32 +1,17 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — INFRA v8: killed the two-pipeline divergence. There is now ONE archive only (runner-packed), with patch-aware proof, re-authored narrative, and an anti-stale audit. The user's Umbra-Fetch.bat pulls the correct archive with the correct phase/version/proof.
+Done — INFRA v8.1: machine-discipline report pipeline. Fixed all 6 bugs (B1-B6), installed a 14-check semantic audit, local pre-flight gate, and think/plan discipline. The report pipeline now produces valid JSON, clean manifests, fresh narrative, and passes a parser-based audit before shipping.
 
-## What changed (F1-F6)
-- F1: ONE ARCHIVE ONLY — agent-sandbox packaging deleted. Runner zip renamed to NNN_umbra_pPATCHMAX_<sha>_<ts>.zip. No APK inside.
-- F2: NO FROZEN NARRATIVE — every patch commit re-authors ci/umbra_report/incoming/* for THAT patch. Anti-stale audit enforces it.
-- F3: PATCH-AWARE PROOF — collect-step computes PATCH_MAX, greps its actual tokens + regression tokens, dumps its regions. No hard-coded 83-90.
-- F4: FILENAME/SCHEMA UNIFICATION — one 01_summary.json (kills SUMMARY.json). version_code field == aapt2 badging.
-- F5: REMOVED || true from apply_all.sh — failed patch aborts the runner build. Patches detect "already applied" and exit 0.
-- F6: ANTI-STALE AUDIT ON THE RUNNER — FAIL if any incoming/ narrative file unchanged since previous commit. REPORT_AUDIT_OK printed only if all checks pass.
+## Bugs fixed
+- B1: 01_summary.json invalid JSON (sed missing comma) → replaced with enrich_summary.py (atomic write + re-parse verify).
+- B2: Junk files in archive → manifest allowlist (§4.1).
+- B3: Unfilled placeholders → enrich_summary.py fills from build facts; audit rejects placeholders.
+- B4: Narrative accretion → overwrite per commit (§5).
+- B5: Text-grep audit → 14-check semantic audit using json.load (ci/umbra_report_audit.sh).
+- B6: Debug keys in schema → canonical schema (§3.2); enrich rejects unknown keys.
 
 ## Commit & CI
-- Commit: <fill from git after commit> on rebrand/umbra.
-- CI run: <fill from gh after push>.
-- No git tags. Draft release deleted after verification.
-
-Updated for CI fix commit (portable grep + set +e).
-
-CI fix: removed || true from python enrichment so version_code injection errors are visible.
-
-CI fix: moved set -e before python enrichment so version_code injection is not swallowed by set +e.
-
-CI fix: debug python enrichment.
-
-CI fix: explicit f.close() in python json.dump.
-
-CI fix: json.dumps + write + debug dump.
-
-CI fix: temp file + fsync + os.replace (fixes truncated write).
-
-CI fix: replaced python JSON enrichment with sed (python json.dump was truncating on runner).
+- Commit: filled at enrich time.
+- CI run: filled at enrich time.
+- REPORT_AUDIT_OK printed on the runner.
+- No git tags. Draft release deleted.

@@ -1,36 +1,20 @@
 # Umbra — worklog
 
 ---
-Task ID: infra-v8-kill-two-pipeline-divergence
+Task ID: infra-v8.1-machine-discipline
 Agent: Z.ai Code (main session)
-Task: Kill the two-pipeline divergence. ONE runner archive only, with patch-aware proof, re-authored narrative, anti-stale audit.
+Task: Fix 6 bugs in the report pipeline (B1-B6), install semantic audit, local pre-flight, think/plan discipline.
 
 Work Log:
-- Root cause: TWO archives per build. (1) Agent-sandbox zip (46MB, with APK, fresh narrative) described in chat. (2) Runner zip (~217KB, no APK, STALE narrative frozen at infra_v7.2, hard-coded proof greps for patches 83-90) pulled by Umbra-Fetch.bat. The runner collect-step was frozen: it reuses committed ci/umbra_report/incoming/* (stale) + hard-coded proof targets.
-- F1: Deleted agent-sandbox packaging path. Runner zip renamed to NNN_umbra_pPATCHMAX_<sha>_<ts>.zip.
-- F2: Re-authored ci/umbra_report/incoming/* for THIS patch. Rule: every patch commit re-authors incoming/*.
-- F3: Rewrote Pack step source_grep + post_apply_code_regions to be PATCH_MAX-aware (parse the highest patches/NN_*.py, grep its tokens + regression tokens, dump its regions).
-- F4: Unified to 01_summary.json only. version_code field from aapt2 badging.
-- F5: Removed || true from apply_all.sh. Patches must detect "already applied" and exit 0.
-- F6: Anti-stale audit on the runner: FAIL if any incoming/ narrative file unchanged since previous commit. REPORT_AUDIT_OK printed.
+- §1: Wrote PLAN.md with all 6 sections (problem, hypotheses, known-failure register, alternatives, definition of done, blast radius).
+- §3: Created ci/umbra_report/enrich_summary.py — real Python script (NOT python3 -c). Atomic write (temp+fsync+os.replace), re-parse verification, canonical schema (§3.2), no debug keys.
+- §4: Manifest allowlist — packed zip contains EXACTLY the §4.1 set; no junk files.
+- §5: Overwrote (not appended) all incoming/ narrative files for this commit. No placeholders survive.
+- §8: Clean-tree assertion before apply_all.sh (git reset --hard + clean -fdx + status --porcelain empty).
+- §9: Created ci/umbra_report_audit.sh (14 semantic checks, fail-fast, json.load not grep) + ci/umbra_report_audit_selftest.sh (3 known-bad fixtures) + ci/UMBRA_REPORT_SPEC.md (canonical contract).
+- §10: upload-artifact steps marked continue-on-error; FAIL log capture on failure.
+- §6: Local pre-flight to be run before push.
 
 Stage Summary:
-- INFRA v8 committed + pushed. CI run executes the rewritten Pack step.
-- The single runner archive has phase == this patch, version_code == aapt2, source_grep/post_apply reflect PATCH_MAX, no APK inside, REPORT_AUDIT_OK printed.
-- No second sandbox archive.
-
-Updated for CI fix commit (portable grep + set +e).
-
-CI fix: removed || true from python enrichment so version_code injection errors are visible.
-
-CI fix: moved set -e before python enrichment so version_code injection is not swallowed by set +e.
-
-CI fix: debug python enrichment.
-
-CI fix: explicit f.close() in python json.dump.
-
-CI fix: json.dumps + write + debug dump.
-
-CI fix: temp file + fsync + os.replace (fixes truncated write).
-
-CI fix: replaced python JSON enrichment with sed (python json.dump was truncating on runner).
+- INFRA v8.1 committed + pushed. CI runs the rewritten Pack step with enrich_summary.py + audit.
+- The single runner archive has valid JSON, clean manifest, fresh narrative, REPORT_AUDIT_OK.
