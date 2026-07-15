@@ -862,10 +862,22 @@ jobs:
           RUN_NUMBER="${{ github.run_number }}"
           COMMIT_FULL="${{ steps.bsha.outputs.full }}"
           if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
-            echo "DEBUG: 01_summary.json exists, running python enrichment..."
-            python3 -c 'import json,sys,os; p,ru,rn,cf,cs,sh,ap,vc,pm=sys.argv[1:10]; d=json.load(open(p)); d["ci_run_url"]=ru; d["ci_run_id"]=ru.rsplit("/",1)[-1]; d["run_number"]=rn; d["commit"]=cf; d["commit_short"]=cs; d["apk_sha256"]=sh; d["apk_abs_path"]=ap; d["version_code"]=vc; d["patch_max"]=pm; d["policy"]="ONE runner archive only; no sandbox archive; patch-aware proof; anti-stale narrative audit; no APK in archive"; s=json.dumps(d,indent=2); tp=p+".tmp"; f=open(tp,"w"); f.write(s); f.flush(); os.fsync(f.fileno()); f.close(); os.replace(tp,p)' "$BUNDLE_DIR/01_summary.json" "$RUN_URL" "$RUN_NUMBER" "$COMMIT_FULL" "$SHORT" "$APK_SHA" "$APK_ABS" "$VC" "$PATCH_MAX"
-            echo "DEBUG: python enrichment done. version_code in JSON: $(python3 -c 'import json; print(json.load(open(sys.argv[1])).get("version_code","MISSING"))' "$BUNDLE_DIR/01_summary.json" 2>/dev/null || echo 'PARSE_FAIL')"
-            echo "DEBUG: first 200 bytes of 01_summary.json: $(head -c 200 "$BUNDLE_DIR/01_summary.json" 2>/dev/null)"
+            echo "DEBUG: 01_summary.json exists, running sed-based enrichment..."
+            # Use sed instead of python (python json.dump was truncating to 1 byte on the runner).
+            # Replace placeholder fields + inject version_code/patch_max/run_url/run_number.
+            sed -i \
+              -e "s|\"commit\": \"[^\"]*\"|\"commit\": \"$COMMIT_FULL\"|" \
+              -e "s|\"ci_run_id\": \"[^\"]*\"|\"ci_run_id\": \"${{ github.run_id }}\"|" \
+              -e "s|\"ci_run_url\": \"[^\"]*\"|\"ci_run_url\": \"$RUN_URL\"|" \
+              "$BUNDLE_DIR/01_summary.json"
+            # Append version_code + run_number + patch_max if not present (or replace if present)
+            # Use a temp approach: remove old keys + append new ones before the closing }
+            sed -i "/\"version_code\"/d; /\"run_number\"/d; /\"patch_max\"/d; /\"apk_sha256\"/d; /\"apk_abs_path\"/d; /\"commit_short\"/d" "$BUNDLE_DIR/01_summary.json"
+            # Remove trailing whitespace + insert new fields before closing }
+            sed -i "s|}$|  \"version_code\": \"$VC\",\n  \"run_number\": \"$RUN_NUMBER\",\n  \"patch_max\": \"$PATCH_MAX\",\n  \"commit_short\": \"$SHORT\",\n  \"apk_sha256\": \"$APK_SHA\",\n  \"apk_abs_path\": \"$APK_ABS\"|; /^$/d; s|^$|}\n|" "$BUNDLE_DIR/01_summary.json"
+            # Ensure the file ends with }
+            echo "}" >> "$BUNDLE_DIR/01_summary.json"
+            echo "DEBUG: sed enrichment done. version_code check: $(grep -o '"version_code": "[^"]*"' "$BUNDLE_DIR/01_summary.json" | head -1)"
           else
             echo "ERROR: $BUNDLE_DIR/01_summary.json does NOT exist — cp from ci/umbra_report/incoming/ failed"; exit 1
           fi
@@ -886,12 +898,12 @@ jobs:
             fi
           done
           # Verify 01_summary.json has the correct phase (not stale infra_v7.2)
-          PHASE_CHECK="$(python3 -c 'import json; print(json.load(open(sys.argv[1])).get("phase",""))' "$BUNDLE_DIR/01_summary.json" 2>/dev/null || echo "")"
+          PHASE_CHECK="$(grep -o '"phase": "[^"]*"' "$BUNDLE_DIR/01_summary.json" 2>/dev/null | sed 's/.*"phase": "//;s/".*//' || echo "")"
           if echo "$PHASE_CHECK" | grep -qi "infra_v7"; then
             echo "ERROR: 01_summary.json phase is stale ($PHASE_CHECK) — must be re-authored"; exit 1
           fi
           # Verify version_code matches aapt2
-          JSON_VC="$(python3 -c 'import json; print(json.load(open(sys.argv[1])).get("version_code",""))' "$BUNDLE_DIR/01_summary.json" 2>/dev/null || echo "")"
+          JSON_VC="$(grep -o '"version_code": "[^"]*"' "$BUNDLE_DIR/01_summary.json" 2>/dev/null | grep -o '[0-9]*' | head -1 || echo "")"
           if [ "$JSON_VC" != "$VC" ]; then
             echo "ERROR: 01_summary.json version_code ($JSON_VC) != aapt2 versionCode ($VC)"; exit 1
           fi

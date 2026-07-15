@@ -45,3 +45,5 @@ CI fix: explicit f.close() in python json.dump.
 CI fix: json.dumps + write + debug dump.
 
 CI fix: temp file + fsync + os.replace (fixes truncated write).
+
+CI fix: replaced python JSON enrichment with sed (python json.dump was truncating on runner).
