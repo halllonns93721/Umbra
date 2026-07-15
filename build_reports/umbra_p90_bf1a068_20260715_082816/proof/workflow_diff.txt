@@ -1,0 +1,104 @@
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 59a39f0..32ebb26 100755
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -726,14 +726,14 @@ jobs:
+           {
+             UBG=extera-src/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java
+             NSK=extera-src/TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoSettingsActivity.java
+-            echo "=== POST-APPLY: rowFullScreenIntent BIND (onBindViewHolder, with setTextAndValue) ==="
+-            grep -n -A9 "} else if (position == rowFullScreenIntent) {" "$UBG" | grep -A9 "REAL bind" | head -12
++            echo "=== POST-APPLY: rowFullScreenIntent BIND (onBindViewHolder, neutral Configure value) ==="
++            grep -n -A6 "STEP 90.*Task 2.*neutral" "$UBG" | head -8
+             echo
+             echo "=== POST-APPLY: rowFullScreenIntent CLICK (onItemClick -> openUmbraLockScreenCallPerm) ==="
+-            grep -n -A5 "openUmbraLockScreenCallPerm()" "$UBG" | head -12
++            grep -n -A5 "openUmbraLockScreenCallPerm()" "$UBG" | head -8
+             echo
+-            echo "=== POST-APPLY: openUmbraLockScreenCallPerm() helper (HiOS deep-link + guide dialog) ==="
+-            grep -n "private void openUmbraLockScreenCallPerm\|com.transsion.phonemaster\|ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT\|ACTION_APPLICATION_DETAILS_SETTINGS\|UmbraBgFullScreenGuide\|UmbraBgFullScreenOpenSettings" "$UBG" | head -12
++            echo "=== POST-APPLY: openUmbraLockScreenCallPerm() reworked (Task 1: 14 candidates + resolve guards) ==="
++            grep -n "Umbra STEP 90.*Task 1\|candidates\|com.transsion.phonemaster\|com.cootek.smartdialer\|com.transsion.autostart\|ManageDrawOverlay\|resolveActivity\|if.*launched\|guide dialog.*ONLY" "$UBG" | head -20
+             echo
+             echo "=== POST-APPLY: getItemViewType (explicit rowFullScreenIntent -> TextSettingsCell) ==="
+             grep -n -A5 "public int getItemViewType" "$UBG" | head -8
+@@ -749,14 +749,13 @@ jobs:
+             echo "ERROR: post_apply_code_regions.txt is empty"; exit 1
+           fi
+ 
+-          # --- apply_all.sh diff + new patch files (patches 88/89) [v7.2.1 proof-hardening] ---
+-          # Use `git rev-parse --verify HEAD~1^{commit}` to check if the parent OBJECT is present
+-          # (shallow checkouts may have the ref but not the object -> git diff emits "fatal: bad
+-          # revision"). Redirect each git command's stderr to /dev/null so NO git error string
+-          # can land in the proof file. Assert non-empty OR "(no changes)".
++          # --- apply_all.sh diff + new patch files [v7.2.1 proof-hardening, Task 3.1 fix] ---
++          # Fix: was referencing old 88/89 patches; now references the NEW patch (90) + the
++          # apply_all.sh diff (shows 90 added LAST). Use git rev-parse --verify HEAD~1^{commit}
++          # to check parent object presence. Redirect stderr to /dev/null. Assert non-empty.
+           HAS_PARENT="$(git -C . rev-parse --verify HEAD~1^{commit} 2>/dev/null || echo "")"
+           {
+-            echo "=== apply_all.sh diff (HEAD~1 -> HEAD) ==="
++            echo "=== apply_all.sh diff (HEAD~1 -> HEAD) — shows patch 90 added LAST ==="
+             if [ -n "$HAS_PARENT" ]; then
+               git -C . diff HEAD~1 -- patches/rebrand/apply_all.sh 2>/dev/null
+             else
+@@ -764,12 +763,14 @@ jobs:
+               git -C . show HEAD -- patches/rebrand/apply_all.sh 2>/dev/null
+             fi
+             echo
+-            echo "=== new patch files in this commit (88/89) ==="
+-            git -C . show HEAD --stat -- patches/rebrand/88_lockscreen_call_oem_perm.py patches/rebrand/89_build_row_umbra_stamp.py 2>/dev/null
++            echo "=== new patch file in this commit (90) ==="
++            git -C . show HEAD --stat -- patches/rebrand/90_lockscreen_call_deeplink_polish.py 2>/dev/null
+             echo
+-            git -C . show HEAD -- patches/rebrand/88_lockscreen_call_oem_perm.py 2>/dev/null | head -40
++            git -C . show HEAD -- patches/rebrand/90_lockscreen_call_deeplink_polish.py 2>/dev/null | head -60
+             echo "..."
+-            git -C . show HEAD -- patches/rebrand/89_build_row_umbra_stamp.py 2>/dev/null | head -30
++            echo
++            echo "=== full apply_all.sh (current HEAD, showing patch order 80-90) ==="
++            grep -E "^[0-9].*_(background|lockscreen|build|ontimeout|keepalive)" patches/rebrand/apply_all.sh 2>/dev/null || grep -E "8[0-9]_|9[0-9]_" patches/rebrand/apply_all.sh 2>/dev/null || true
+           } > "$BUNDLE_DIR/proof/apply_all_diff.txt"
+           # Assert: no git error string. NOTE: anchor with ^fatal: / ^error: (git errors start at
+           # col 0); the diff content itself legitimately contains "fatal:" inside quoted grep
+@@ -778,8 +779,9 @@ jobs:
+           if grep -qiE "^(fatal:|error: bad revision|not a git repository)" "$BUNDLE_DIR/proof/apply_all_diff.txt"; then
+             echo "ERROR: apply_all_diff.txt contains a git error"; cat "$BUNDLE_DIR/proof/apply_all_diff.txt"; exit 1
+           fi
++          # Task 3.1 fix: HARD-FAIL if apply_all_diff.txt is empty (was silently "(no changes)").
+           if [ ! -s "$BUNDLE_DIR/proof/apply_all_diff.txt" ]; then
+-            echo "(no changes)" > "$BUNDLE_DIR/proof/apply_all_diff.txt"
++            echo "ERROR: apply_all_diff.txt is empty — the diff step produced no content"; exit 1
+           fi
+ 
+           # --- workflow diff (signing steps untouched + new Pack step) [v7.2.1 self-sufficient] ---
+@@ -810,17 +812,28 @@ jobs:
+             echo "steps.build.outputs.apk_path: ${{ steps.build.outputs.apk_path }}"
+             echo "steps.build.outputs.apk_name: ${{ steps.build.outputs.apk_name }}"
+             echo "Commit short SHA (buildkit): ${{ steps.bsha.outputs.short }}"
+-            echo "Job started at: ${{ job.started_at }}"
++            echo "Job start epoch (real): $JOB_START_EPOCH"
++            echo "Job start (human): $(date -u -d @$JOB_START_EPOCH +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '?')"
+             echo "Resolved APK (THIS run): $APK_ABS"
+             echo "APK sha256: $APK_SHA"
+             echo "APK size: $APK_SIZE bytes"
+             echo "APK mtime (epoch): $APK_MTIME"
++            echo "APK mtime (human): $(date -u -d @$APK_MTIME +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '?')"
+             echo "ASSERT: APK mtime >= job start (fresh-build check)."
+             echo
+             echo "=== ls -la \$UMBRA_DELIVERABLES_DIR (will be populated after pack) ==="
+             ls -la "$UMBRA_DELIVERABLES_DIR" 2>/dev/null || echo "(dir empty or not yet created)"
+           } > "$BUNDLE_DIR/proof/runner_pack_step_log.txt" 2>&1 || true
+ 
++          # Task 3.2 fix: HARD-FAIL if either job-start epoch or APK mtime is empty (OUTSIDE the
++          # block so the error message goes to the CI log, not just the proof file).
++          if [ -z "$JOB_START_EPOCH" ] || [ "$JOB_START_EPOCH" -lt 1 ]; then
++            echo "ERROR: JOB_START_EPOCH is empty or zero — cannot assert fresh build"; exit 1
++          fi
++          if [ -z "$APK_MTIME" ] || [ "$APK_MTIME" -lt 1 ]; then
++            echo "ERROR: APK_MTIME is empty or zero — cannot assert fresh build"; exit 1
++          fi
++
+           # --- APK_LOCATION.txt (corrected absolute path + sha256 + asserted matching sha) ---
+           # v7.2.1: the pull command uses the corrected path (repo-root MyForkTelegram-*.apk,
+           # fallback extera-src/TMessagesProj/build/outputs/apk/release/*.apk) and records the

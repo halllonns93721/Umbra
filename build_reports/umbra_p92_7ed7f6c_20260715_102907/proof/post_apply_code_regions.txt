@@ -1,0 +1,112 @@
+=== Phase 0 investigation (verified in NagramX 12.8.1 @ 749ca56) ===
+1. SharedConfig.java: passcodeHash(242), passcodeSalt(246), passcodeType(241), appLocked(247),
+   autoLockIn(248,def 3600), lastPauseTime(252), allowScreenCapture(251,def false),
+   useFingerprintLock(254,def true), checkPasscode(864), saveConfig(467).
+   'passcode enabled' = passcodeHash.length() > 0
+2. LaunchActivity.showPasscodeActivity(1470): appLocked=true(1481), shows PasscodeView overlay.
+   onPasscodePause(8290): auto-lock. needShowPasscode(3472): lock check.
+3. PasscodeActivity: presentFragment(new PasscodeActivity(...)). NekoPasscodeSettingsActivity wraps it.
+4. FLAG_SECURE: LaunchActivity:467 flagSecureReason = passcodeHash.length()>0 && !allowScreenCapture.
+5. DialogsActivity lock icon: ALREADY EXISTS (passcodeItem:3284). checkUi_itemPasscodeVisibility(14054):
+   visible when !passcodeHash.isEmpty(). Click(3962): appLocked=true,saveConfig,showPasscodeActivity = INSTANT LOCK.
+6. NagramX: passcodeRow in NekoSettingsActivity(76,100) -> NekoPasscodeSettingsActivity(355).
+   Drawer: DrawerLayoutContainer is 298-line FrameLayout, NO adapter. Cannot add drawer row safely.
+
+=== POST-APPLY: UmbraLock.lockNow() (Task 2 helper) ===
+package org.telegram.umbra;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+
+import org.telegram.messenger.ApplicationLoader;
+import org.telegram.messenger.SharedConfig;
+import org.telegram.ui.LaunchActivity;
+
+/**
+ * UmbraLock — patch 92. Thin layer over the native passcode subsystem.
+ *
+ * lockNow(): mirrors the native toolbar lock-icon handler (DialogsActivity:3962):
+ *   SharedConfig.appLocked = true; SharedConfig.saveConfig();
+ *   then calls LaunchActivity.showPasscodeActivity(...) to display the passcode overlay.
+ *
+ * If NO passcode is set (passcodeHash.isEmpty()): no-op (the user should enable a passcode first
+ * via the "App Lock" settings row which opens NekoPasscodeSettingsActivity).
+ *
+ * Does NOT reimplement passcode crypto, the lock screen, biometrics, timeout, or FLAG_SECURE —
+ * all are native.
+ */
+public final class UmbraLock {
+
+    private UmbraLock() {}
+
+    /** True if a passcode is currently enabled (native passcodeHash.length() > 0). */
+    public static boolean isPasscodeEnabled() {
+        return SharedConfig.passcodeHash != null && SharedConfig.passcodeHash.length() > 0;
+    }
+
+    /**
+     * Instant-lock the app NOW (bypasses the auto-lock timeout). Mirrors the native toolbar
+     * lock-icon handler (DialogsActivity:3962-3966):
+     *   SharedConfig.appLocked = true; SharedConfig.saveConfig();
+     *   showPasscodeActivity(true, false, -1, -1, null, null);
+     *
+     * If no passcode is set, this is a no-op (the user should enable one first).
+     */
+    public static void lockNow(Context ctx) {
+        if (!isPasscodeEnabled()) {
+            return; // No passcode set — nothing to lock. User should enable via App Lock settings.
+        }
+        try {
+            SharedConfig.appLocked = true;
+            SharedConfig.saveConfig();
+            // Trigger the native passcode overlay (same path as the toolbar lock icon).
+            Activity activity = (Activity) ctx;
+            if (activity instanceof LaunchActivity) {
+                ((LaunchActivity) activity).showPasscodeActivity(true, false, -1, -1, null, null);
+            } else {
+                // Fallback: post to main thread + launch LaunchActivity if needed.
+                android.os.Handler h = new android.os.Handler(android.os.Looper.getMainLooper());
+                h.post(() -> {
+                    try {
+                        Intent intent = new Intent(ApplicationLoader.applicationContext, LaunchActivity.class);
+                        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+                        ApplicationLoader.applicationContext.startActivity(intent);
+                    } catch (Throwable ignored) {}
+                });
+            }
+        } catch (Throwable ignored) {}
+    }
+}
+
+=== POST-APPLY: rowAppLock + rowInstantLock click handlers (onItemClick) ===
+62:    private int rowAppLock; // Umbra STEP 92: App Lock settings entry
+63-    private int rowInstantLock; // Umbra STEP 92: Instant Lock (visible when passcode enabled)
+64-    private int rowStatus;
+65-    private int rowCount;
+66-
+67-    @Override
+68-    public boolean onFragmentCreate() {
+69-        super.onFragmentCreate();
+70-        rowCount = 0;
+--
+76:        rowAppLock = rowCount++; // Umbra STEP 92
+77-        rowInstantLock = rowCount++; // Umbra STEP 92 (visible only when passcode enabled)
+
+=== POST-APPLY: rowAppLock + rowInstantLock bind (onBindViewHolder) ===
+151:        } else if (position == rowAppLock) {
+152-            // Umbra STEP 92 (Task 1): open the native NagramX passcode settings screen.
+153-            try {
+154-                presentFragment(new tw.nekomimi.nekogram.settings.NekoPasscodeSettingsActivity());
+155-            } catch (Throwable ignored) {
+156-                // Fallback: open the native PasscodeActivity directly.
+157-                try {
+--
+
+=== POST-APPLY: strings (EN+RU) ===
+/tmp/nx-apply/TMessagesProj/src/main/res/values/strings_nax.xml:381:    <string name="UmbraAppLock">App Lock</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values/strings_nax.xml:382:    <string name="UmbraAppLockSummary">Passcode, biometrics, auto-lock</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values/strings_nax.xml:383:    <string name="UmbraInstantLock">Lock Umbra</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:367:    <string name="UmbraAppLock">Блокировка</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:368:    <string name="UmbraAppLockSummary">Пароль, биометрия, автоблокировка</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:369:    <string name="UmbraInstantLock">Заблокировать Umbra</string>

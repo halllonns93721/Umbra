@@ -1,0 +1,15 @@
+whoami: nikit
+HOME: /home/nikit
+Resolved UMBRA_DELIVERABLES_DIR: /home/nikit/***_deliverables
+Commit short SHA (buildkit): ff8e51f
+Resolved APK (THIS run): /home/nikit/actions-runner/_work/MyForkTelegram/MyForkTelegram/extera-src/TMessagesProj/build/outputs/apk/release/NagramX-v12.8.1(1254)-arm64-v8a.apk
+APK sha256: 5923c714066caacf15a026a53671dcd2e3b7d84ba13a4e43b505f2184bc0a12b
+APK size: 56316343 bytes
+APK mtime (epoch): 1784108132 (2026-07-15T09:35:32Z)
+Job start epoch (real): 1784107908
+ASSERT OK: APK mtime (1784108132) >= job start (1784107908) — fresh build.
+total 1480
+drwxr-xr-x  2 nikit nikit   4096 Jul 15 14:35 .
+drwxr-x--- 13 nikit nikit   4096 Jul 15 01:06 ..
+009  ***_infra_v7.2.1_ff8e51f_20260715_093012.zip  (report, run: 2026-07-15T09:30:13Z)
+010  ***_infra_v7.2.1_ff8e51f_20260715_093546.zip  (report, run: 2026-07-15T09:35:46Z)

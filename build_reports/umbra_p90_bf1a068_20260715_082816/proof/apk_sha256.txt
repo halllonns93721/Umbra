@@ -1,0 +1,1 @@
+30b48d9a84db458e321b31442c4825f5e6da02205f55b3f1876b9bd59ba437d1  MyForkTelegram-arm64-v8a-release-749ca56.apk

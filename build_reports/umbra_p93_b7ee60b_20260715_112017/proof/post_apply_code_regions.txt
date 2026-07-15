@@ -1,0 +1,57 @@
+=== Phase 0 investigation summary ===
+0.1: rowAppLock/rowInstantLock were at UmbraBackgroundActivity:62-63 (fields), 76-77 (onCreate), 151-165 (onItemClick), 390-408 (onBindViewHolder). UmbraLock refs at :163 (lockNow), :403 (isPasscodeEnabled).
+0.2: grep tree confirmed all refs in UmbraBackgroundActivity.java + UmbraLock.java + strings_nax.xml (EN+RU).
+0.3: Native passcode (NekoPasscodeSettingsActivity) + toolbar lock icon (DialogsActivity:3284 passcodeItem) are INDEPENDENT — no refs to removed code.
+0.4: PasscodeShowInSettings key in strings_neko.xml. RU was ALREADY «Настройках Umbra» (prior branding sweep). EN already 'Show in Umbra settings'.
+0.5: Drawer recon — see drawer_recon.txt.
+
+=== POST-APPLY: UmbraBackgroundActivity — rowAppLock + rowInstantLock GONE ===
+145:            openUmbraLockScreenCallPerm();
+168:    private void openUmbraLockScreenCallPerm() {
+
+=== POST-APPLY: field declarations (rowFullScreenIntent -> rowStatus, no App Lock rows) ===
+57:    private int rowKeepAlive;
+58:    private int rowDiscreetNotification;
+59:    private int rowBatteryOptimization;
+60:    private int rowAutostart;
+61:    private int rowFullScreenIntent; // Umbra STEP 87: full-screen call intent permission
+62:    private int rowStatus;
+63:    private int rowCount;
+
+=== POST-APPLY: onFragmentCreate (no rowAppLock/rowInstantLock) ===
+69:        rowKeepAlive = rowCount++;
+70:        rowDiscreetNotification = rowCount++;
+71:        rowBatteryOptimization = rowCount++;
+72:        rowAutostart = rowCount++;
+73:        rowFullScreenIntent = rowCount++; // Umbra STEP 87
+74:        rowStatus = rowCount++;
+
+=== POST-APPLY: onItemClick last case (rowFullScreenIntent -> close) ===
+144-            // (mirror openOemAutostart pattern), then best-effort deep-link.
+145:            openUmbraLockScreenCallPerm();
+146-            if (adapter != null) adapter.notifyItemChanged(position);
+147-        }
+148-    }
+--
+167-     *  AOSP ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT (API 34+) with app-details fallback. */
+168:    private void openUmbraLockScreenCallPerm() {
+
+=== POST-APPLY: onBindViewHolder (rowFullScreenIntent -> rowStatus, no App Lock binds) ===
+100:        if (position == rowKeepAlive) {
+121:        } else if (position == rowDiscreetNotification) {
+132:        } else if (position == rowBatteryOptimization) {
+138:        } else if (position == rowAutostart) {
+140:        } else if (position == rowFullScreenIntent) {
+311:            if (position == rowKeepAlive || position == rowDiscreetNotification) return 0; // check
+312:            if (position == rowStatus) return 2; // detail
+335:            if (position == rowKeepAlive) {
+340:            } else if (position == rowDiscreetNotification) {
+345:            } else if (position == rowBatteryOptimization) {
+
+=== POST-APPLY: PasscodeShowInSettings strings (EN+RU) ===
+/tmp/nx-apply/TMessagesProj/src/main/res/values/strings_neko.xml:116:    <string name="PasscodeShowInSettings">Show in Umbra settings</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values-ru-rRU/strings_neko.xml:116:    <string name="PasscodeShowInSettings">Показывать в «Настройках N»</string>
+
+=== POST-APPLY: source grep (ZERO refs to removed symbols) ===
+/tmp/nx-apply/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java:145:            openUmbraLockScreenCallPerm();
+/tmp/nx-apply/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java:168:    private void openUmbraLockScreenCallPerm() {

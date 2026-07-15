@@ -50,7 +50,7 @@ for step in \
   if [ -f "$script" ]; then
     echo
     echo ">>> $step"
-    python3 "$script" "$SRC" || true
+    python3 "$script" "$SRC"
   fi
 done
 
@@ -67,7 +67,7 @@ for pair in \
   if [ -f "$script" ]; then
     echo
     echo ">>> $step"
-    python3 "$script" "$SRC" "$arg2" || true
+    python3 "$script" "$SRC" "$arg2"
   fi
 done
 

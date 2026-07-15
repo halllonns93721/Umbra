@@ -1,0 +1,23 @@
+=== Phase 0 findings ===
+0.1: grep «Настройках N» in ALL res files found TWO hits in values-ru-rRU/strings_neko.xml:
+  Line 116: PasscodeShowInSettings = «Показывать в «Настройках N»»
+  Line 163: CloudConfigAutoSyncDesc = «Автоматическая синхронизация с облаком после изменений в «Настройках N».»
+0.2: grep whole tree confirmed exactly these two hits (no other «Настройках N» / 'Settings N' / 'N-Settings').
+0.3: EN counterparts ALREADY rebranded (verified):
+  values/strings_neko.xml:116: PasscodeShowInSettings = 'Show in Umbra settings'
+  values/strings_neko.xml:164: CloudConfigAutoSyncDesc = '...changes to Umbra settings.'
+
+=== POST-APPLY: renamed RU strings (values-ru-rRU/strings_neko.xml) ===
+116:    <string name="PasscodeShowInSettings">Показывать в «Настройках Umbra»</string>
+163:    <string name="CloudConfigAutoSyncDesc">Автоматическая синхронизация с облаком после изменений в «Настройках Umbra».</string>
+
+=== POST-APPLY: EN strings (already rebranded — verified) ===
+116:    <string name="PasscodeShowInSettings">Show in Umbra settings</string>
+164:    <string name="CloudConfigAutoSyncDesc">Sync to cloud automatically after making changes to Umbra settings.</string>
+
+=== POST-APPLY: grep «Настройках N» (must be EMPTY) ===
+(EMPTY — correct)
+
+=== POST-APPLY: version code ===
+def verCode = 1255
+        versionCode verCode

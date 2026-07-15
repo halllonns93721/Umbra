@@ -1,20 +1,20 @@
 # Umbra — worklog
 
 ---
-Task ID: infra-v7.2-runner-deliverables
+Task ID: infra-v8-kill-two-pipeline-divergence
 Agent: Z.ai Code (main session)
-Task: Move report packaging into a FINAL CI step on the self-hosted runner so the numbered report .zip lands in /home/nikit/umbra_deliverables (the user's machine), where Umbra-Fetch.bat looks. No more manual transport.
+Task: Kill the two-pipeline divergence. ONE runner archive only, with patch-aware proof, re-authored narrative, anti-stale audit.
 
 Work Log:
-- Root cause: collect_umbra_report.sh previously ran in the AGENT sandbox ($HOME=/home/z), so the .zip landed in /home/z/umbra_deliverables. The user's Umbra-Fetch.bat looks in /home/nikit/umbra_deliverables (the runner = user's WSL machine, CI $HOME=/home/nikit). The agent has no FS access to the user's machine; the only bridge is GitHub -> the self-hosted runner.
-- Committed ci/collect_umbra_report.sh (v7.1 logic, runner-resident). The CI step sets UMBRA_DELIVERABLES_DIR=/home/nikit/umbra_deliverables.
-- Committed narrative files in ci/umbra_report/incoming/: 00_REPORT.txt, 00_CHAT_REPLY.txt, worklog.md, 01_summary.json (this file). The CI collect step copies them into the archive.
-- Added FINAL CI workflow step "Pack Umbra report to runner deliverables" AFTER build + sign + publish. Env UMBRA_DELIVERABLES_DIR=/home/nikit/umbra_deliverables. Logs whoami, $HOME, resolved dir, ls -la of the dir. Resolves APK path (repo-root *.apk OR extera-src/TMessagesProj/build/outputs/apk/release/*.apk). Generates proof on the runner (apksigner verify --print-certs, aapt2 badging + permissions, sha256, source greps, apply_all_diff). Packs NNN_*.zip into $UMBRA_DELIVERABLES_DIR. FAILS job on error (set -e). $HOME/umbra_deliverables is OUTSIDE the workspace -> survives clean:true.
-- Signing steps UNTOUCHED (Verify signing + Publish APK to DRAFT release unchanged; new step runs after both).
-- APK path fix: the old assumption TMessagesProj/build/outputs/apk/release/*.apk was relative to extera-src/ (the build working-directory). The build step ALSO copies the APK to repo-root ../MyForkTelegram-arm64-v8a-release-<sha>.apk. The pack step prefers the repo-root copy, falls back to the extera-src path. Resolved absolute path + sha256 written into ci/artifacts/APK_LOCATION.txt + 00_REPORT.txt.
+- Root cause: TWO archives per build. (1) Agent-sandbox zip (46MB, with APK, fresh narrative) described in chat. (2) Runner zip (~217KB, no APK, STALE narrative frozen at infra_v7.2, hard-coded proof greps for patches 83-90) pulled by Umbra-Fetch.bat. The runner collect-step was frozen: it reuses committed ci/umbra_report/incoming/* (stale) + hard-coded proof targets.
+- F1: Deleted agent-sandbox packaging path. Runner zip renamed to NNN_umbra_pPATCHMAX_<sha>_<ts>.zip.
+- F2: Re-authored ci/umbra_report/incoming/* for THIS patch. Rule: every patch commit re-authors incoming/*.
+- F3: Rewrote Pack step source_grep + post_apply_code_regions to be PATCH_MAX-aware (parse the highest patches/NN_*.py, grep its tokens + regression tokens, dump its regions).
+- F4: Unified to 01_summary.json only. version_code field from aapt2 badging.
+- F5: Removed || true from apply_all.sh. Patches must detect "already applied" and exit 0.
+- F6: Anti-stale audit on the runner: FAIL if any incoming/ narrative file unchanged since previous commit. REPORT_AUDIT_OK printed.
 
 Stage Summary:
-- INFRA v7.2 committed + pushed. CI run executes the new pack step on the runner.
-- The numbered report .zip now lands automatically in /home/nikit/umbra_deliverables on the user's machine.
-- v7.1 unchanged: NO .apk inside the zip; no git tags; signing/branding/theme/icons untouched; clean:true.
-- Acceptance: after the build, Umbra-Fetch.bat finds NNN_*.zip locally and pulls + sha-verifies the APK to the Desktop with VERIFY: OK.
+- INFRA v8 committed + pushed. CI run executes the rewritten Pack step.
+- The single runner archive has phase == this patch, version_code == aapt2, source_grep/post_apply reflect PATCH_MAX, no APK inside, REPORT_AUDIT_OK printed.
+- No second sandbox archive.

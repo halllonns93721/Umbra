@@ -1,0 +1,3 @@
+Resolved signed APK: /home/nikit/actions-runner/_work/MyForkTelegram/MyForkTelegram/extera-src/TMessagesProj/build/outputs/apk/release/NagramX-v12.8.1(1254)-arm64-v8a.apk
+sha256: 0ee41c5dbcb899908ee7c80c28d70afe3674cab77c705352d6891844187654c8
+Build stamp: b7ee60b-125

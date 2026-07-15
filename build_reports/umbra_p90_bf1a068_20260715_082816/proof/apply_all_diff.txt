@@ -1,0 +1,12 @@
+diff --git a/patches/rebrand/apply_all.sh b/patches/rebrand/apply_all.sh
+index 5e8e234..9892e65 100755
+--- a/patches/rebrand/apply_all.sh
++++ b/patches/rebrand/apply_all.sh
+@@ -40,6 +40,7 @@ for step in \
+   87_lockscreen_call_fullscreen_intent \
+   88_lockscreen_call_oem_perm \
+   89_build_row_umbra_stamp \
++  90_lockscreen_call_deeplink_polish \
+ ; do
+   script="$PATCH_DIR/${step}.py"
+   if [ -f "$script" ]; then

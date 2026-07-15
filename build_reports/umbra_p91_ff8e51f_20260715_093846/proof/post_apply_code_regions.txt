@@ -1,0 +1,58 @@
+=== POST-APPLY: openUmbraLockScreenCallPerm() reworked (Task 1: no candidates, guide-first, AOSP FSI fallback) ===
+    /** Umbra STEP 91: guide-first, AOSP-only fallback. The 14 HiOS/Transsion ComponentName
+     *  candidates from patch 90 are DEAD CODE (device investigation: HiOS lock-screen popup is a
+     *  ContentProvider, NOT a launchable Activity). Removed. Now: always show the guide dialog
+     *  first (explains the one-time "Да" + reset-on-update). The "Open settings" button opens
+     *  AOSP ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT (API 34+) with app-details fallback. */
+    private void openUmbraLockScreenCallPerm() {
+        Context ctx = ApplicationLoader.applicationContext;
+        String pkg = ctx.getPackageName();
+
+        // Always show the guide dialog first (the real flow is the runtime mini-menu HiOS shows
+        // when a call arrives; the button opens the AOSP FSI screen as a secondary control).
+        try {
+            new org.telegram.ui.ActionBar.AlertDialog.Builder(getContext(), 0)
+                .setTitle(LocaleController.getString(R.string.UmbraBgFullScreenCalls))
+                .setMessage(LocaleController.getString(R.string.UmbraBgFullScreenGuide))
+                .setPositiveButton(LocaleController.getString(R.string.UmbraBgFullScreenOpenSettings), (d, w) -> {
+                    // Open AOSP ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT (API 34+), resolve-guarded;
+                    // cascade to app-details if it doesn't resolve.
+                    boolean opened = false;
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                            Intent fsi = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+                            fsi.setData(Uri.parse("package:" + pkg));
+                            fsi.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            if (fsi.resolveActivity(ctx.getPackageManager()) != null) {
+                                ctx.startActivity(fsi);
+                                opened = true;
+                            }
+                        }
+                    } catch (Throwable ignored) {}
+                    if (!opened) {
+                        try {
+                            Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+                            details.setData(Uri.parse("package:" + pkg));
+                            details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                            ctx.startActivity(details);
+                        } catch (Throwable ignored) {}
+                    }
+                })
+                .setNegativeButton(LocaleController.getString(R.string.UmbraBgFullScreenClose), null)
+                .create()
+                .show();
+        } catch (Throwable ignored) {}
+    }
+
+=== POST-APPLY: rowFullScreenIntent bind (neutral Configure value, Task 3 unchanged) ===
+361:                // Umbra STEP 90 (Task 2): neutral value — stop asserting "Granted/Разрешено" based on
+362-                // the AOSP FSI flag (it does NOT reflect the real HiOS lock-screen-popup consent).
+363-                // Use a single neutral "Configure"/"Настроить" value; tap opens the deep-link chain.
+364-                TextSettingsCell cell = (TextSettingsCell) holder.itemView;
+365-                cell.setTextAndValue(LocaleController.getString(R.string.UmbraBgFullScreenCalls),
+
+=== POST-APPLY: UmbraBgFullScreenGuide string (EN) ===
+377:    <string name="UmbraBgFullScreenGuide">On this phone, permission to show calls over the lock screen is granted by the pop-up that appears the first time a call arrives — tap Allow once there. It may reset after an app update, so allow it again if needed. The button below opens Android\'s full-screen-notifications setting as a secondary control.</string>
+
+=== POST-APPLY: UmbraBgFullScreenGuide string (RU) ===
+363:    <string name="UmbraBgFullScreenGuide">На этом телефоне разрешение показывать звонки поверх экрана блокировки выдаётся во всплывающем окне при первом входящем звонке — нажмите там «Да» один раз. После обновления приложения оно может сброситься — тогда разрешите снова. Кнопка ниже открывает системную настройку полноэкранных уведомлений как дополнительный переключатель.</string>

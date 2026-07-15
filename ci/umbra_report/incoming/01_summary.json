@@ -1,9 +1,9 @@
 {
-  "phase": "infra_v7.2_runner_deliverables",
+  "phase": "infra_v8_kill_two_pipeline_divergence",
   "commit": "<fill from git after commit>",
   "branch": "rebrand/umbra",
   "ci_run_id": "<fill from gh after push>",
   "ci_run_url": "<fill from gh after push>",
-  "policy": "artifact-only; agent ships NO apk; report .zip produced ON THE RUNNER in /home/nikit/umbra_deliverables; no emulator/runtime testing in agent env; user tests on real device",
-  "infra_change": "FINAL CI step packs the report .zip on the self-hosted runner (umbra-wsl = user's machine) so it lands in /home/nikit/umbra_deliverables where Umbra-Fetch.bat looks. v7.1 collector reused (ci/collect_umbra_report.sh). Narrative files committed in ci/umbra_report/incoming/. Proof generated on the runner from the just-built signed APK. APK path resolved (repo-root *.apk OR extera-src/TMessagesProj/build/outputs/apk/release/*.apk). Signing steps untouched. Fail-fast on pack error."
+  "policy": "ONE runner archive only; no sandbox archive; patch-aware proof; anti-stale narrative audit; no APK in archive",
+  "fixes": "F1 one archive + renamed, F2 re-authored narrative, F3 patch-aware proof, F4 unified 01_summary.json, F5 removed || true, F6 anti-stale audit"
 }

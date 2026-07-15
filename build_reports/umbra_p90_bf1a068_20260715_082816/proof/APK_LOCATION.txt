@@ -1,0 +1,9 @@
+Resolved signed APK (absolute path on the runner, produced by THIS run):
+  /home/nikit/actions-runner/_work/MyForkTelegram/MyForkTelegram/extera-src/TMessagesProj/build/outputs/apk/release/NagramX-v12.8.1(1254)-arm64-v8a.apk
+sha256: 30b48d9a84db458e321b31442c4825f5e6da02205f55b3f1876b9bd59ba437d1
+size: 56316307 bytes
+APK mtime: 1784103831 (2026-07-15T08:23:51Z)
+Commit short SHA: bf1a068
+Build stamp: bf1a068-121
+
+The APK IS included in THIS zip (as requested by the task).

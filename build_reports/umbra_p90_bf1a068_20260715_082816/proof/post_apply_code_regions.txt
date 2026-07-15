@@ -1,0 +1,62 @@
+=== POST-APPLY: rowFullScreenIntent BIND (neutral Configure value, Task 2) ===
+410:                // Umbra STEP 90 (Task 2): neutral value — stop asserting "Granted/Разрешено" based on
+411-                // the AOSP FSI flag (it does NOT reflect the real HiOS lock-screen-popup consent).
+412-                // Use a single neutral "Configure"/"Настроить" value; tap opens the deep-link chain.
+413-                TextSettingsCell cell = (TextSettingsCell) holder.itemView;
+414-                cell.setTextAndValue(LocaleController.getString(R.string.UmbraBgFullScreenCalls),
+415-                        LocaleController.getString(R.string.UmbraBgFullScreenConfigure),
+416-                        true);
+
+=== POST-APPLY: rowFullScreenIntent CLICK (onItemClick -> openUmbraLockScreenCallPerm) ===
+145:            openUmbraLockScreenCallPerm();
+146-            if (adapter != null) adapter.notifyItemChanged(position);
+147-        }
+148-    }
+149-
+--
+
+=== POST-APPLY: openUmbraLockScreenCallPerm() reworked (Task 1: 14 candidates + resolve guards) ===
+155:     *  ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT (API 34); final fallback app-details.
+158:    /** Umbra STEP 90 (Task 1): reworked deep-link to the native HiOS lock-screen-popup permission.
+159:     *  Ordered candidate list, each resolve-guarded (resolveActivity != null BEFORE startActivity),
+171:        // then generic intent actions. resolveActivity guards each; try/catch cascades.
+172:        String[][] candidates = {
+174:            {"com.transsion.phonemaster", "com.transsion.phonemaster.permission.LockScreenPopupActivity"},
+175:            {"com.transsion.phonemaster", "com.transsion.phonemaster.LockScreenPopupActivity"},
+176:            {"com.transsion.phonemaster", "com.transsion.phonemaster.activity.LockScreenPopupActivity"},
+177:            {"com.transsion.phonemaster", "com.transsion.phonemaster.activity.SpecialAccessActivity"},
+178:            {"com.transsion.phonemaster", "com.transsion.phonemaster.permission.SpecialAccessActivity"},
+184:            {"com.cootek.smartdialer", "com.cootek.smartdialer.permission.LockScreenPopupActivity"},
+185:            {"com.cootek.smartdialer", "com.cootek.smartdialer.activity.LockScreenPopupActivity"},
+187:            {"com.transsion.autostartmanager", "com.transsion.autostartmanager.activity.LockScreenPopupActivity"},
+193:            {"com.android.settings", "com.android.settings.Settings$ManageDrawOverlaySettingsActivity"},
+202:                if (pm.resolveActivity(intent, PackageManager.MATCH_DEFAULT_ONLY) != null) {
+210:        // --- 2. AOSP ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT (API 34+, existing fallback) ---
+211:        if (!launched) {
+214:                    Intent intent = new Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT);
+217:                    if (intent.resolveActivity(pm) != null) {
+226:        if (!launched) {
+228:                Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+236:        // --- Guide dialog (RU) — ONLY if nothing launched, so the user knows what to look for ---
+237:        if (!launched) {
+244:                            Intent intent = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS);
+258:     *  Robust: tests each candidate with resolveActivity; if NONE resolves, shows an AlertDialog
+
+=== POST-APPLY: getItemViewType ===
+359:        public int getItemViewType(int position) {
+360-            if (position == rowKeepAlive || position == rowDiscreetNotification) return 0; // check
+361-            if (position == rowStatus) return 2; // detail
+362-            // rowFullScreenIntent, rowBatteryOptimization, rowAutostart -> TextSettingsCell (1)
+363-            return 1; // settings
+364-        }
+
+=== POST-APPLY: Build row UMBRA_BUILD (NekoSettingsActivity) ===
+414:                        String buildStamp = "Build: " + org.telegram.messenger.BuildConfig.UMBRA_BUILD; // Umbra STEP 89: UMBRA_BUILD = <shortsha>-<runnumber>
+
+=== POST-APPLY: strings (EN+RU) ===
+/tmp/nx-apply/TMessagesProj/src/main/res/values/strings_nax.xml:374:    <string name="UmbraBgFullScreenCalls">Calls on lock screen</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values/strings_nax.xml:377:    <string name="UmbraBgFullScreenGuide">Enable "show on lock screen / display pop-up windows" for Umbra.\n\nHiOS: Phone Master → Permission → Lock-screen popup, or Settings → Apps → Special access → Display pop-up windows on lock screen.</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values/strings_nax.xml:380:    <string name="UmbraBgFullScreenConfigure">Configure</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:360:    <string name="UmbraBgFullScreenCalls">Звонки на экране блокировки</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:363:    <string name="UmbraBgFullScreenGuide">Включите «показ на экране блокировки / всплывающие окна» для Umbra.\n\nHiOS: Phone Master → Разрешения → Всплывающие окна на экране блокировки, либо Настройки → Приложения → Специальный доступ → Отображение всплывающих окон на экране блокировки.</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:366:    <string name="UmbraBgFullScreenConfigure">Настроить</string>

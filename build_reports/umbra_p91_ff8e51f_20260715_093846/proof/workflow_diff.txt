@@ -1,0 +1,18 @@
+diff --git a/.github/workflows/build.yml b/.github/workflows/build.yml
+index 32ebb26..6fdc562 100755
+--- a/.github/workflows/build.yml
++++ b/.github/workflows/build.yml
+@@ -763,10 +763,10 @@ jobs:
+               git -C . show HEAD -- patches/rebrand/apply_all.sh 2>/dev/null
+             fi
+             echo
+-            echo "=== new patch file in this commit (90) ==="
+-            git -C . show HEAD --stat -- patches/rebrand/90_lockscreen_call_deeplink_polish.py 2>/dev/null
++            echo "=== new patch file in this commit (91) ==="
++            git -C . show HEAD --stat -- patches/rebrand/91_lockscreen_call_guide_honest.py 2>/dev/null
+             echo
+-            git -C . show HEAD -- patches/rebrand/90_lockscreen_call_deeplink_polish.py 2>/dev/null | head -60
++            git -C . show HEAD -- patches/rebrand/91_lockscreen_call_guide_honest.py 2>/dev/null | head -60
+             echo "..."
+             echo
+             echo "=== full apply_all.sh (current HEAD, showing patch order 80-90) ==="

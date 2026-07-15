@@ -1,0 +1,35 @@
+=== DRAWER RECON (Phase 0.5 — report only, ZERO code changes) ===
+
+1. Class structure:
+   - DrawerLayoutContainer (org.telegram.ui.ActionBar.DrawerLayoutContainer, 298 lines) — a FrameLayout
+     that hosts the main content + drawer overlay. It does NOT contain a ListView/RecyclerView/adapter
+     for drawer items. It's purely a layout/slide/overlay container.
+   - LaunchActivity (org.telegram.ui.LaunchActivity) creates drawerLayoutContainer at line 526.
+     It does NOT populate drawer items directly — no addItem/drawerAdapter/drawerListView pattern.
+   - This fork uses bottom tabs (mainTabsActivity, line 1265). The drawer is mostly a legacy shell.
+
+2. Is the drawer still reachable?
+   - drawerLayoutContainer is added to the view hierarchy (line 556). It wraps the launchLayout.
+   - However, there is NO drawer item list/adapter in LaunchActivity. The drawer appears to be a
+     layout container only (for swipe gestures + overlay), NOT a navigable menu.
+   - The `closeDrawer` call at line 9149 is COMMENTED OUT, suggesting the drawer is not actively used.
+   - Conclusion: the drawer is effectively inert (no items, no adapter). It may still respond to
+     swipe gestures but has no menu content.
+
+3. What a clean removal would touch (FUTURE patch 94):
+   - Remove drawerLayoutContainer from LaunchActivity (lines 331, 526, 556, 587-588, 942, 949-951, 1029-1031, 1100, 1113-1115, 1429, 1438, 1471, 7511, 7528-7529, 7540, 7550, 7574, 7581, 8966, 9149).
+   - Remove setDrawerLayoutContainer calls on actionBarLayout (588) + layersActionBarLayout (1100).
+   - Risk: LOW — the drawer has no items/adapter, so no functionality is lost. However, some
+     gesture-handling code (swipe-to-open) may need cleanup to avoid dead listeners.
+   - Risk: account-switching, saved-messages, night-mode toggle — these are NOT in the drawer
+     (they're in the bottom tabs / settings). No risk of losing them.
+   - Recommendation: in patch 94, set drawerLayoutContainer visibility to GONE + remove the
+     swipe-gesture listener, rather than deleting the class entirely (less invasive, preserves
+     the layout structure for any hidden dependencies).
+
+4. Concrete risks:
+   - The `flagSecureReason` + `PasscodeView` overlay logic references `drawerLayoutContainer` for
+     snapshot/reveal animations (lines 7528-7581). Removing the container would break those
+     animations. Recommend GONE + keep the container rather than full removal.
+   - `setInternalNavigationBarColor` (line 8966) references drawerLayoutContainer. Needs to be
+     guarded with a null check if the container is removed.

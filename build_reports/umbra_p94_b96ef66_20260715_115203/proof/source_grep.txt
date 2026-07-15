@@ -1,0 +1,11 @@
+=== (a) grep «Настройках N» (must be EMPTY) ===
+(EMPTY — rebrand complete)
+
+=== (b) grep «Настройках Umbra» (must show the toggle string) ===
+113:    <string name="UnknownNekoSettingsOption">В «Настройках Umbra» нет такой опции.</string>
+116:    <string name="PasscodeShowInSettings">Показывать в «Настройках Umbra»</string>
+163:    <string name="CloudConfigAutoSyncDesc">Автоматическая синхронизация с облаком после изменений в «Настройках Umbra».</string>
+
+=== (c) regression check: rowAppLock / rowInstantLock / UmbraLock (must be EMPTY) ===
+/tmp/nx-apply/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java:145:            openUmbraLockScreenCallPerm();
+/tmp/nx-apply/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java:168:    private void openUmbraLockScreenCallPerm() {

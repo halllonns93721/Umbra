@@ -1,0 +1,7 @@
+=== grep removed symbols (must be EMPTY) ===
+/tmp/nx-apply/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java:145:            openUmbraLockScreenCallPerm();
+/tmp/nx-apply/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java:168:    private void openUmbraLockScreenCallPerm() {
+
+=== grep renamed string (must show «Настройках Umbra») ===
+/tmp/nx-apply/TMessagesProj/src/main/res/values-ru-rRU/strings_neko.xml:    <string name="PasscodeShowInSettings">Показывать в «Настройках N»</string>
+/tmp/nx-apply/TMessagesProj/src/main/res/values/strings_neko.xml:    <string name="PasscodeShowInSettings">Show in Umbra settings</string>

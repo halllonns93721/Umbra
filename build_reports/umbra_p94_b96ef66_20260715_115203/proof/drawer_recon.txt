@@ -1,0 +1,53 @@
+=== DRAWER RECON (patch 94, Task 2 — report only, ZERO code changes) ===
+
+1. CLASSES THAT BUILD/INFLATE THE DRAWER:
+   - DrawerLayoutContainer (org.telegram.ui.ActionBar.DrawerLayoutContainer, 298 lines):
+     A FrameLayout that hosts the main content + drawer overlay. It handles touch events
+     (onTouchEvent line 92, onInterceptTouchEvent line 97) for edge-swipe gestures.
+     It does NOT contain a ListView/RecyclerView/adapter for drawer items — it's purely a
+     layout/slide/overlay container.
+   - LaunchActivity (org.telegram.ui.LaunchActivity):
+     Creates drawerLayoutContainer at line 526. Adds it to the view hierarchy at line 556.
+     Sets it as the parent for actionBarLayout (line 588) and layersActionBarLayout (line 1100).
+     Does NOT populate drawer items directly — there is NO addItem/drawerAdapter/drawerListView
+     pattern anywhere in LaunchActivity.
+   - This fork uses BOTTOM TABS (MainTabsActivity, lines 626/1264/3428) for navigation
+     (Чаты/Контакты/Настройки/Профиль). The drawer is a legacy shell.
+
+2. IS THE DRAWER STILL REACHABLE?
+   - drawerLayoutContainer is added to the view hierarchy (line 556) and wraps the launchLayout.
+   - It has touch-event handlers (onTouchEvent/onInterceptTouchEvent) that handle edge-swipe.
+   - HOWEVER: there is NO drawer item list, NO adapter, NO drawer menu content. The drawer is
+     an empty overlay container — swiping from the edge may trigger the slide animation, but
+     there's nothing to display (no menu items, no profile cell, no settings rows).
+   - The closeDrawer call at line 9149 is COMMENTED OUT: `// drawerLayoutContainer.closeDrawer(true);`
+   - Conclusion: the drawer is effectively INERT. It exists as a layout wrapper but has no
+     navigable content. It cannot be used to access any feature.
+
+3. WHAT A CLEAN REMOVAL/DISABLE WOULD TOUCH:
+   - LaunchActivity.java: Remove or GONE the drawerLayoutContainer (lines 331, 526, 556, 587-588,
+     942, 949-951, 1029-1031, 1100, 1113-1115, 1429, 1438, 1471, 7511, 7528-7529, 7540, 7550,
+     7574, 7581, 8966, 9149). ~29 references.
+   - DrawerLayoutContainer.java: Could be deleted entirely, OR kept with visibility GONE.
+   - actionBarLayout.setDrawerLayoutContainer(null) calls (lines 588, 1100) would need null checks.
+   - setInternalNavigationBarColor (line 8966) references drawerLayoutContainer — needs guard.
+
+4. CONCRETE RISKS / SIDE-EFFECTS:
+   - Account switching: NOT in the drawer. Lives in the bottom tabs / settings.
+   - Add account: NOT in the drawer. Lives in Settings → Accounts.
+   - Saved messages: NOT in the drawer. Accessible via bottom tabs or chat list.
+   - Night-mode toggle: NOT in the drawer. Lives in Settings → Appearance.
+   - Archived chats: NOT in the drawer. Accessible via the chat list search/filters.
+   - flagSecureReason + PasscodeView: reference drawerLayoutContainer for snapshot/reveal
+     animations (lines 7528-7581). Removing the container would break those animations.
+   - Risk level: LOW — the drawer has no items/adapter, so no functionality is lost. The only
+     risk is breaking snapshot/reveal animations if the container is fully removed.
+
+5. RECOMMENDED MINIMAL REMOVAL PLAN (for future patch 95):
+   - Option A (minimal): Set drawerLayoutContainer.setVisibility(View.GONE) in LaunchActivity
+     after creation. Keep the container instance (for animation references) but hide it.
+     This is the SAFEST approach — no animation breakage, no null-check churn.
+   - Option B (full): Remove drawerLayoutContainer entirely + add null checks everywhere it's
+     referenced. More invasive; requires careful testing of all 29 reference sites.
+   - Recommendation: Option A (GONE) for patch 95. It achieves the goal (drawer not visible
+     or reachable) with minimal risk. Full removal can be a later cleanup if desired.

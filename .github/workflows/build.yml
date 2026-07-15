@@ -580,34 +580,30 @@ jobs:
           files: ${{ steps.build.outputs.apk_name }}
 
       - name: Pack Umbra report to runner deliverables
-        # INFRA v7.2.1: produce the numbered report .zip ON THE SELF-HOSTED RUNNER (= the user's
-        # machine) so it lands in /home/nikit/umbra_deliverables where Umbra-Fetch.bat looks.
-        # Runs AFTER build + sign + publish. Signing steps are UNTOUCHED. v7.1 unchanged:
-        # NO .apk inside the zip. Fail-fast: any error fails the job (set -e).
-        #
-        # STALE-APK FIX (v7.2.1): the old repo-root glob matched a WEEK-OLD apk (same name, since
-        # apk_name is keyed to the NagramX base SHA which is constant). Now we PREFER the exact
-        # path steps.build.outputs.apk_path (the APK THIS run produced, extera-src-relative) and
-        # ASSERT its mtime >= job start. If the assertion fails, FAIL loudly.
+        # INFRA v8: ONE runner archive only. Patch-aware proof. Anti-stale narrative audit.
+        # No APK inside. Fail-fast (set -euo pipefail). Signing steps UNTOUCHED.
         if: always() && steps.build.outputs.apk_name != ''
         env:
           UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
         run: |
           set -euo pipefail
-          echo "=== Pack Umbra report: runner identity ==="
+          echo "=== Pack Umbra report (v8): runner identity ==="
           echo "whoami: $(whoami)"
           echo "HOME: $HOME"
           echo "Resolved UMBRA_DELIVERABLES_DIR: $UMBRA_DELIVERABLES_DIR"
-          echo "steps.build.outputs.apk_path: ${{ steps.build.outputs.apk_path }}"
-          echo "steps.build.outputs.apk_name: ${{ steps.build.outputs.apk_name }}"
-          echo "Commit short SHA (buildkit): ${{ steps.bsha.outputs.short }}"
-          echo "Job started at: ${{ job.started_at }}"
+          SHORT="${{ steps.bsha.outputs.short }}"
           mkdir -p "$UMBRA_DELIVERABLES_DIR"
 
-          # --- resolve the signed APK produced by THIS run (v7.2.1 stale-apk fix) ---
-          # Prefer the EXACT path the build step output (extera-src-relative). Fall back to the
-          # repo-root copy ONLY if it is fresher than job start. NEVER glob-pick by name alone
-          # (apk_name is keyed to the NagramX base SHA, which is constant -> stale APKs collide).
+          # --- F3: compute PATCH_MAX (highest patches/NN_*.py) ---
+          PATCH_MAX="$(ls -1 patches/rebrand/[0-9][0-9]_*.py 2>/dev/null | sort | tail -1 | xargs basename 2>/dev/null | sed 's/\.py$//')"
+          if [ -z "$PATCH_MAX" ]; then
+            echo "ERROR: no patches found in patches/rebrand/"; exit 1
+          fi
+          PATCH_NUM="${PATCH_MAX%%_*}"
+          PATCH_NAME="${PATCH_MAX#*_}"
+          echo "PATCH_MAX: $PATCH_MAX (num=$PATCH_NUM name=$PATCH_NAME)"
+
+          # --- resolve the signed APK produced by THIS run ---
           APK_REL="${{ steps.build.outputs.apk_path }}"
           APK=""
           if [ -n "$APK_REL" ] && [ -f "extera-src/$APK_REL" ]; then
@@ -615,18 +611,15 @@ jobs:
           elif [ -n "$APK_REL" ] && [ -f "$APK_REL" ]; then
             APK="$APK_REL"
           fi
-          # Fallback: repo-root copy by the build step's apk_name (but verify mtime below).
           if [ -z "$APK" ] || [ ! -f "$APK" ]; then
             CAND="./${{ steps.build.outputs.apk_name }}"
             if [ -f "$CAND" ]; then APK="$CAND"; fi
           fi
-          # Last-resort fallback: newest under extera-src build output.
           if [ -z "$APK" ] || [ ! -f "$APK" ]; then
             APK="$(ls -1t extera-src/TMessagesProj/build/outputs/apk/release/*arm64-v8a*release*.apk 2>/dev/null | head -1 || true)"
           fi
           if [ -z "$APK" ] || [ ! -f "$APK" ]; then
-            echo "ERROR: no signed APK produced by THIS run found (tried steps.build.outputs.apk_path, repo-root apk_name, extera-src build output)"
-            exit 1
+            echo "ERROR: no signed APK produced by THIS run found"; exit 1
           fi
           APK_ABS="$(readlink -f "$APK")"
           APK_SHA="$(sha256sum "$APK_ABS" | awk '{print $1}')"
@@ -634,39 +627,34 @@ jobs:
           APK_MTIME="$(stat -c%Y "$APK_ABS")"
           echo "Resolved APK (THIS run): $APK_ABS"
           echo "APK sha256: $APK_SHA"
-          echo "APK size: $APK_SIZE bytes"
-          echo "APK mtime (epoch): $APK_MTIME ($(date -u -d @$APK_MTIME +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || date -u -r $APK_MTIME +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '?'))"
+          echo "APK mtime (epoch): $APK_MTIME"
 
-          # --- ASSERT the APK was produced by THIS run: mtime must be >= job start ---
-          # v7.2.1 proof-hardening: use the REAL job-start epoch captured at the first workflow
-          # step (steps.bsha.outputs.job_start_epoch = date +%s), not the unreliable job.started_at
-          # context (which resolved empty in v7.2.1 -> assertion fell back to midnight).
+          # --- ASSERT fresh build: mtime >= job start ---
           JOB_START_EPOCH="${{ steps.bsha.outputs.job_start_epoch }}"
           if [ -z "$JOB_START_EPOCH" ] || [ "$JOB_START_EPOCH" -lt 1 ]; then
-            # Belt-and-suspenders fallback: github.run_started_at (ISO) -> epoch.
             JOB_START_EPOCH="$(date -u -d "${{ github.run_started_at }}" +%s 2>/dev/null || echo 0)"
           fi
           echo "Job start epoch (real): $JOB_START_EPOCH"
           if [ -n "$JOB_START_EPOCH" ] && [ "$JOB_START_EPOCH" -gt 0 ]; then
             if [ "$APK_MTIME" -lt "$JOB_START_EPOCH" ]; then
-              echo "ERROR: STALE APK — resolved APK mtime ($APK_MTIME) predates job start ($JOB_START_EPOCH). This is NOT the APK from THIS run. Aborting."
-              echo "Resolved APK: $APK_ABS"
-              echo "Job start epoch: $JOB_START_EPOCH"
-              exit 1
+              echo "ERROR: STALE APK — mtime ($APK_MTIME) predates job start ($JOB_START_EPOCH). Aborting."; exit 1
             else
               echo "ASSERT OK: APK mtime ($APK_MTIME) >= job start ($JOB_START_EPOCH) — fresh build."
             fi
-          else
-            echo "WARNING: could not determine job-start epoch for mtime assertion; proceeding (sha256 + steps.build.outputs.apk_path still verified)."
+          fi
+          if [ -z "$JOB_START_EPOCH" ] || [ "$JOB_START_EPOCH" -lt 1 ]; then
+            echo "ERROR: JOB_START_EPOCH is empty or zero"; exit 1
+          fi
+          if [ -z "$APK_MTIME" ] || [ "$APK_MTIME" -lt 1 ]; then
+            echo "ERROR: APK_MTIME is empty or zero"; exit 1
           fi
 
-          # --- prepare the report bundle dir ---
+          # --- F1: BUNDLE_DIR uses PATCH_MAX (not frozen "infra_v7.2.1") ---
           STAMP="$(date -u +%Y%m%d_%H%M%S)"
-          SHORT="${{ steps.bsha.outputs.short }}"
-          BUNDLE_DIR="build_reports/umbra_infra_v7.2.1_${SHORT}_${STAMP}"
+          BUNDLE_DIR="build_reports/umbra_p${PATCH_NUM}_${SHORT}_${STAMP}"
           mkdir -p "$BUNDLE_DIR"/{ci/job_logs,ci/artifacts,patches,scripts,proof,commands,device}
 
-          # --- copy narrative files from the committed incoming dir ---
+          # --- F2: copy narrative from committed incoming/ (MUST be re-authored per patch) ---
           if [ -d ci/umbra_report/incoming ]; then
             cp -f ci/umbra_report/incoming/00_REPORT.txt "$BUNDLE_DIR/" 2>/dev/null || true
             cp -f ci/umbra_report/incoming/00_CHAT_REPLY.txt "$BUNDLE_DIR/" 2>/dev/null || true
@@ -674,88 +662,102 @@ jobs:
             cp -f ci/umbra_report/incoming/01_summary.json "$BUNDLE_DIR/" 2>/dev/null || true
           fi
 
+          # --- F6: ANTI-STALE AUDIT — FAIL if any incoming/ narrative file unchanged since prev commit ---
+          HAS_PARENT="$(git -C . rev-parse --verify HEAD~1^{commit} 2>/dev/null || echo "")"
+          if [ -n "$HAS_PARENT" ]; then
+            for nf in 00_REPORT.txt 00_CHAT_REPLY.txt worklog.md 01_summary.json; do
+              if [ -f "ci/umbra_report/incoming/$nf" ]; then
+                OLD_BLOB="$(git -C . show "HEAD~1:ci/umbra_report/incoming/$nf" 2>/dev/null | sha256sum | awk '{print $1}')"
+                NEW_BLOB="$(git -C . show "HEAD:ci/umbra_report/incoming/$nf" 2>/dev/null | sha256sum | awk '{print $1}')"
+                if [ "$OLD_BLOB" = "$NEW_BLOB" ] && [ -n "$OLD_BLOB" ]; then
+                  echo "ERROR: STALE NARRATIVE — ci/umbra_report/incoming/$nf was NOT re-authored for this patch (blob unchanged since HEAD~1). Aborting."; exit 1
+                fi
+                echo "AUDIT OK: $nf changed since HEAD~1"
+              fi
+            done
+          fi
+
           # --- generate proof ON THE RUNNER from the just-built signed APK ---
           BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
           APKSIGNER="$ANDROID_HOME/build-tools/$BT/apksigner"
           AAPT2="$ANDROID_HOME/build-tools/$BT/aapt2"
           [ -x "$APKSIGNER" ] || APKSIGNER="java -jar $ANDROID_HOME/build-tools/$BT/lib/apksigner.jar"
+
+          # Extract version_code from aapt2 badging
+          VC="$("$AAPT2" dump badging "$APK_ABS" 2>/dev/null | grep -oP "versionCode='\K[0-9]+" | head -1)"
+          echo "version_code from aapt2: $VC"
+
           {
             echo "=== APK ==="
             ls -lh "$APK_ABS"
             echo "sha256: $APK_SHA"
             echo
-            echo "=== apksigner verify --verbose --print-certs (cert SHA-256 MUST be 49:39:4F:F6:3D:8D:B5:24:FF:E9:82:6F:58:B7:97:48:1A:5D:C5:1D:27:20:C2:97:8F:3A:3F:BD:51:88:D7:FB) ==="
+            echo "=== apksigner verify --verbose --print-certs ==="
             $APKSIGNER verify --verbose --print-certs "$APK_ABS" 2>&1
             echo
             echo "=== aapt2 dump badging ==="
             "$AAPT2" dump badging "$APK_ABS" 2>&1 | head -8
             echo
-            echo "=== aapt2 dump permissions (Umbra-relevant) ==="
-            "$AAPT2" dump permissions "$APK_ABS" 2>&1 | grep -iE "POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|FOREGROUND_SERVICE_DATA_SYNC|WAKE_LOCK|USE_FULL_SCREEN_INTENT|REQUEST_IGNORE_BATTERY"
+            echo "=== aapt2 dump permissions ==="
+            "$AAPT2" dump permissions "$APK_ABS" 2>&1 | grep -iE "POST_NOTIFICATIONS|RECEIVE_BOOT|FOREGROUND_SERVICE|WAKE_LOCK|USE_FULL_SCREEN"
           } > "$BUNDLE_DIR/proof/apksigner_aapt_proof.txt" 2>&1
           echo "$APK_SHA  $(basename "$APK_ABS")" > "$BUNDLE_DIR/proof/apk_sha256.txt"
 
-          # --- source greps (from the patched extera-src) ---
+          # --- F3: PATCH-AWARE source_grep ---
+          # Parse the PATCH_MAX file for replace_exact labels (they describe what the patch changed),
+          # plus always-include regression tokens that MUST be empty.
           {
-            echo "=== source grep — NotificationsService.java (patches 83-86) ==="
-            grep -nE "START_STICKY|onTaskRemoved|startForeground|umbraKeepAlive|umbra_keepalive|Umbra STEP 8[456]|onTimeout|setExactAndAllowWhileIdle|umbraIsBatteryExempt|setAppPaused|setPushConnectionEnabled|umbraKeepConnectionAlive|umbraRescheduleKeepAlive|UMBRA_TICK_MS|PARTIAL_WAKE_LOCK" \
-              extera-src/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java 2>&1
+            echo "=== PATCH_MAX: $PATCH_MAX ==="
             echo
-            echo "=== source grep — UmbraBackgroundActivity.java (patches 84-87) ==="
-            grep -nE "startUmbraKeepAliveService|stopUmbraKeepAliveService|requestPostNotificationsIfNeeded|umbraKeepAlive|POST_NOTIFICATIONS|Umbra STEP 8[4567]|rowFullScreenIntent|UmbraFullScreenIntentHelper|UmbraBgFullScreen" \
-              extera-src/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java 2>&1
+            echo "=== source grep — PATCH_MAX labels (from the patch file) ==="
+            grep -E "replace_exact.*label|Task|FAIL\[|edits applied" "patches/rebrand/${PATCH_MAX}.py" 2>&1 | head -20
             echo
-            echo "=== source grep — UmbraFullScreenIntentHelper.java (patch 87) ==="
-            ls -l extera-src/TMessagesProj/src/main/java/org/telegram/umbra/UmbraFullScreenIntentHelper.java 2>&1
-            grep -nE "umbraCanUseFullScreenIntent|umbraRequestFullScreenIntent|ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT|UPSIDE_DOWN_CAKE|canUseFullScreenIntent" \
-              extera-src/TMessagesProj/src/main/java/org/telegram/umbra/UmbraFullScreenIntentHelper.java 2>&1
+            echo "=== regression grep (MUST be EMPTY) ==="
+            echo "--- rowAppLock / rowInstantLock / UmbraLock / UmbraAppLock / UmbraInstantLock ---"
+            grep -rn "rowAppLock\|rowInstantLock\|UmbraLock\|UmbraAppLock\|UmbraInstantLock" extera-src/TMessagesProj/src/main/java/ extera-src/TMessagesProj/src/main/res/values/strings_nax.xml extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml 2>/dev/null | grep -v "${PATCH_MAX}\|__pycache__" || echo "(EMPTY — correct)"
             echo
-            echo "=== base code setFullScreenIntent (UNCHANGED, cited) ==="
-            grep -nE "setFullScreenIntent|CATEGORY_CALL|IMPORTANCE_HIGH" \
-              extera-src/TMessagesProj/src/main/java/org/telegram/messenger/voip/VoIPService.java \
-              extera-src/TMessagesProj/src/main/java/org/telegram/messenger/voip/VoIPPreNotificationService.java 2>&1 | head
+            echo "--- «Настройках N» (MUST be EMPTY) ---"
+            grep -rn "Настройках N" extera-src/TMessagesProj/src/main/res/ 2>/dev/null || echo "(EMPTY — correct)"
             echo
             echo "=== manifest grep ==="
-            grep -nE "POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|FOREGROUND_SERVICE_DATA_SYNC|<queries>|com.transsion|UmbraBootReceiver|foregroundServiceType|USE_FULL_SCREEN_INTENT|REQUEST_IGNORE_BATTERY" \
-              extera-src/TMessagesProj/src/main/AndroidManifest.xml 2>&1
+            grep -nE "POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|FOREGROUND_SERVICE_DATA_SYNC|<queries>|com.transsion|UmbraBootReceiver|foregroundServiceType|USE_FULL_SCREEN_INTENT|REQUEST_IGNORE_BATTERY" extera-src/TMessagesProj/src/main/AndroidManifest.xml 2>&1
           } > "$BUNDLE_DIR/proof/source_grep.txt" 2>&1
 
-          # --- post-apply code regions [v7.2.1 proof-hardening: SEE that each edit landed] ---
-          # Print the ACTUAL code regions (not just symbol presence) so we can verify the row
-          # renders + is clickable. This is the proof that CI-green + symbol-present can't fake.
+          # --- F3: PATCH-AWARE post_apply_code_regions ---
+          # Dump the ACTUAL code regions PATCH_MAX created/edited. We grep for the patch's own
+          # "STEP NN" markers + the files it touches.
           {
-            UBG=extera-src/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java
-            NSK=extera-src/TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoSettingsActivity.java
-            echo "=== POST-APPLY: rowFullScreenIntent BIND (onBindViewHolder, neutral Configure value) ==="
-            grep -n -A6 "STEP 90.*Task 2.*neutral" "$UBG" | head -8
+            echo "=== POST-APPLY: $PATCH_MAX code regions ==="
+            # Grep for the patch's STEP marker in all Java files it likely touched
+            STEP_MARKER="Umbra STEP ${PATCH_NUM}"
+            echo "--- grep '$STEP_MARKER' in UmbraBackgroundActivity.java ---"
+            grep -n "$STEP_MARKER" extera-src/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java 2>&1 | head -10
             echo
-            echo "=== POST-APPLY: rowFullScreenIntent CLICK (onItemClick -> openUmbraLockScreenCallPerm) ==="
-            grep -n -A5 "openUmbraLockScreenCallPerm()" "$UBG" | head -8
+            echo "--- grep '$STEP_MARKER' in NotificationsService.java ---"
+            grep -n "$STEP_MARKER" extera-src/TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java 2>&1 | head -10
             echo
-            echo "=== POST-APPLY: openUmbraLockScreenCallPerm() reworked (Task 1: 14 candidates + resolve guards) ==="
-            grep -n "Umbra STEP 90.*Task 1\|candidates\|com.transsion.phonemaster\|com.cootek.smartdialer\|com.transsion.autostart\|ManageDrawOverlay\|resolveActivity\|if.*launched\|guide dialog.*ONLY" "$UBG" | head -20
+            echo "--- grep '$STEP_MARKER' in NekoSettingsActivity.java ---"
+            grep -n "$STEP_MARKER" extera-src/TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoSettingsActivity.java 2>&1 | head -10
             echo
-            echo "=== POST-APPLY: getItemViewType (explicit rowFullScreenIntent -> TextSettingsCell) ==="
-            grep -n -A5 "public int getItemViewType" "$UBG" | head -8
+            echo "--- UmbraBgFullScreen strings (EN+RU) ---"
+            grep -n "UmbraBgFullScreen" extera-src/TMessagesProj/src/main/res/values/strings_nax.xml extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml 2>&1 | head -15
             echo
-            echo "=== POST-APPLY: Build row UMBRA_BUILD binding (NekoSettingsActivity) ==="
-            grep -n "BuildConfig.UMBRA_BUILD\|buildStamp" "$NSK" | head -5
+            echo "--- PasscodeShowInSettings strings (EN+RU) ---"
+            grep -n "PasscodeShowInSettings" extera-src/TMessagesProj/src/main/res/values/strings_neko.xml extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_neko.xml 2>&1
             echo
-            echo "=== POST-APPLY: strings (EN + RU) ==="
-            grep -n "UmbraBgFullScreen" extera-src/TMessagesProj/src/main/res/values/strings_nax.xml extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml | head -20
+            echo "--- Build row UMBRA_BUILD (NekoSettingsActivity) ---"
+            grep -n "BuildConfig.UMBRA_BUILD\|buildStamp" extera-src/TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoSettingsActivity.java 2>&1 | head -5
+            echo
+            echo "--- version code ---"
+            grep "verCode" extera-src/TMessagesProj/build.gradle 2>&1 | head -2
           } > "$BUNDLE_DIR/proof/post_apply_code_regions.txt" 2>&1
-          # Assert non-empty.
           if [ ! -s "$BUNDLE_DIR/proof/post_apply_code_regions.txt" ]; then
             echo "ERROR: post_apply_code_regions.txt is empty"; exit 1
           fi
 
-          # --- apply_all.sh diff + new patch files [v7.2.1 proof-hardening, Task 3.1 fix] ---
-          # Fix: was referencing old 88/89 patches; now references the NEW patch (90) + the
-          # apply_all.sh diff (shows 90 added LAST). Use git rev-parse --verify HEAD~1^{commit}
-          # to check parent object presence. Redirect stderr to /dev/null. Assert non-empty.
-          HAS_PARENT="$(git -C . rev-parse --verify HEAD~1^{commit} 2>/dev/null || echo "")"
+          # --- apply_all_diff.txt: shows PATCH_MAX added LAST ---
           {
-            echo "=== apply_all.sh diff (HEAD~1 -> HEAD) — shows patch 90 added LAST ==="
+            echo "=== newest patch added LAST: $PATCH_MAX ==="
             if [ -n "$HAS_PARENT" ]; then
               git -C . diff HEAD~1 -- patches/rebrand/apply_all.sh 2>/dev/null
             else
@@ -763,28 +765,22 @@ jobs:
               git -C . show HEAD -- patches/rebrand/apply_all.sh 2>/dev/null
             fi
             echo
-            echo "=== new patch file in this commit (94) ==="
-            git -C . show HEAD --stat -- patches/rebrand/94_passcode_toggle_rebrand.py 2>/dev/null
+            echo "=== new patch file in this commit ($PATCH_MAX) ==="
+            git -C . show HEAD --stat -- "patches/rebrand/${PATCH_MAX}.py" 2>/dev/null
             echo
-            git -C . show HEAD -- patches/rebrand/94_passcode_toggle_rebrand.py 2>/dev/null | head -60
-            echo "..."
+            git -C . show HEAD -- "patches/rebrand/${PATCH_MAX}.py" 2>/dev/null | head -60
             echo
-            echo "=== full apply_all.sh (current HEAD, showing patch order 80-90) ==="
-            grep -E "^[0-9].*_(background|lockscreen|build|ontimeout|keepalive)" patches/rebrand/apply_all.sh 2>/dev/null || grep -E "8[0-9]_|9[0-9]_" patches/rebrand/apply_all.sh 2>/dev/null || true
+            echo "=== full apply_all.sh patch order ==="
+            grep -E "^[0-9].*_" patches/rebrand/apply_all.sh 2>/dev/null || true
           } > "$BUNDLE_DIR/proof/apply_all_diff.txt"
-          # Assert: no git error string. NOTE: anchor with ^fatal: / ^error: (git errors start at
-          # col 0); the diff content itself legitimately contains "fatal:" inside quoted grep
-          # patterns (e.g. our own grep -qiE "fatal:|bad revision"), so a substring match would
-          # false-positive. Only fail on a line that STARTS with the git error prefix.
           if grep -qiE "^(fatal:|error: bad revision|not a git repository)" "$BUNDLE_DIR/proof/apply_all_diff.txt"; then
-            echo "ERROR: apply_all_diff.txt contains a git error"; cat "$BUNDLE_DIR/proof/apply_all_diff.txt"; exit 1
+            echo "ERROR: apply_all_diff.txt contains a git error"; exit 1
           fi
-          # Task 3.1 fix: HARD-FAIL if apply_all_diff.txt is empty (was silently "(no changes)").
           if [ ! -s "$BUNDLE_DIR/proof/apply_all_diff.txt" ]; then
-            echo "ERROR: apply_all_diff.txt is empty — the diff step produced no content"; exit 1
+            echo "ERROR: apply_all_diff.txt is empty"; exit 1
           fi
 
-          # --- workflow diff (signing steps untouched + new Pack step) [v7.2.1 self-sufficient] ---
+          # --- workflow diff ---
           {
             echo "=== workflow diff (HEAD~1 -> HEAD) — .github/workflows/build.yml ==="
             if [ -n "$HAS_PARENT" ]; then
@@ -795,111 +791,72 @@ jobs:
             fi
           } > "$BUNDLE_DIR/proof/workflow_diff.txt"
           if grep -qiE "^(fatal:|error: bad revision|not a git repository)" "$BUNDLE_DIR/proof/workflow_diff.txt"; then
-            echo "ERROR: workflow_diff.txt contains a git error"; cat "$BUNDLE_DIR/proof/workflow_diff.txt"; exit 1
+            echo "ERROR: workflow_diff.txt contains a git error"; exit 1
           fi
           if [ ! -s "$BUNDLE_DIR/proof/workflow_diff.txt" ]; then
             echo "(no changes)" > "$BUNDLE_DIR/proof/workflow_diff.txt"
           fi
 
-          # --- runner_pack_step_log.txt [v7.2.1 self-sufficient] ---
-          # Capture the runner identity + resolved APK + assertion result + ls -la of the
-          # deliverables dir INTO the bundle (before pack, so it ships inside the zip).
+          # --- runner_pack_step_log.txt ---
           {
-            echo "=== Pack step runner log (v7.2.1) ==="
+            echo "=== Pack step runner log (v8) ==="
             echo "whoami: $(whoami)"
             echo "HOME: $HOME"
             echo "UMBRA_DELIVERABLES_DIR: $UMBRA_DELIVERABLES_DIR"
-            echo "steps.build.outputs.apk_path: ${{ steps.build.outputs.apk_path }}"
-            echo "steps.build.outputs.apk_name: ${{ steps.build.outputs.apk_name }}"
-            echo "Commit short SHA (buildkit): ${{ steps.bsha.outputs.short }}"
+            echo "PATCH_MAX: $PATCH_MAX"
+            echo "Commit short SHA (buildkit): $SHORT"
             echo "Job start epoch (real): $JOB_START_EPOCH"
-            echo "Job start (human): $(date -u -d @$JOB_START_EPOCH +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '?')"
             echo "Resolved APK (THIS run): $APK_ABS"
             echo "APK sha256: $APK_SHA"
-            echo "APK size: $APK_SIZE bytes"
             echo "APK mtime (epoch): $APK_MTIME"
-            echo "APK mtime (human): $(date -u -d @$APK_MTIME +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '?')"
-            echo "ASSERT: APK mtime >= job start (fresh-build check)."
+            echo "version_code (aapt2): $VC"
             echo
-            echo "=== ls -la \$UMBRA_DELIVERABLES_DIR (will be populated after pack) ==="
+            echo "=== ls -la \$UMBRA_DELIVERABLES_DIR ==="
             ls -la "$UMBRA_DELIVERABLES_DIR" 2>/dev/null || echo "(dir empty or not yet created)"
-          } > "$BUNDLE_DIR/proof/runner_pack_step_log.txt" 2>&1 || true
+          } > "$BUNDLE_DIR/proof/runner_pack_step_log.txt" 2>&1
 
-          # Task 3.2 fix: HARD-FAIL if either job-start epoch or APK mtime is empty (OUTSIDE the
-          # block so the error message goes to the CI log, not just the proof file).
-          if [ -z "$JOB_START_EPOCH" ] || [ "$JOB_START_EPOCH" -lt 1 ]; then
-            echo "ERROR: JOB_START_EPOCH is empty or zero — cannot assert fresh build"; exit 1
-          fi
-          if [ -z "$APK_MTIME" ] || [ "$APK_MTIME" -lt 1 ]; then
-            echo "ERROR: APK_MTIME is empty or zero — cannot assert fresh build"; exit 1
-          fi
-
-          # --- APK_LOCATION.txt (corrected absolute path + sha256 + asserted matching sha) ---
-          # v7.2.1: the pull command uses the corrected path (repo-root MyForkTelegram-*.apk,
-          # fallback extera-src/TMessagesProj/build/outputs/apk/release/*.apk) and records the
-          # ASSERTED fresh-build matching sha (commit short sha == the build this run produced).
+          # --- APK_LOCATION.txt ---
           {
-            echo "Resolved signed APK (absolute path on the runner, produced by THIS run):"
+            echo "Resolved signed APK (absolute path on the runner):"
             echo "  $APK_ABS"
             echo "sha256: $APK_SHA"
             echo "size: $APK_SIZE bytes"
-            echo "APK mtime (epoch): $APK_MTIME ($(date -u -d @$APK_MTIME +%Y-%m-%dT%H:%M:%SZ 2>/dev/null || echo '?'))"
-            echo "Commit short SHA (buildkit): ${{ steps.bsha.outputs.short }}"
-            echo "ASSERT: APK mtime >= job start (${{ job.started_at }}) — fresh build verified."
+            echo "version_code: $VC"
+            echo "Commit short SHA: $SHORT"
+            echo "PATCH_MAX: $PATCH_MAX"
             echo
-            echo "The signed .apk is intentionally NOT included in this (or any) agent archive."
-            echo "Pull it yourself from the runner (WSL) to your Windows Desktop:"
-            echo "  # Prefer the repo-root copy (built by this run):"
+            echo "The signed .apk is NOT included in this archive."
+            echo "Pull it from the runner (WSL) to your Windows Desktop:"
             echo "  APK=\"\$(ls -1t MyForkTelegram-arm64-v8a-release-*.apk 2>/dev/null | head -1)\""
-            echo "  # Fallback (extera-src build output):"
             echo "  [ -z \"\$APK\" ] && APK=\"\$(ls -1t extera-src/TMessagesProj/build/outputs/apk/release/*arm64-v8a*release*.apk 2>/dev/null | head -1)\""
             echo "  SHA=\"\$(git rev-parse --short HEAD)\""
             echo "  DESK=\"\$(wslpath \"\$(cmd.exe /c 'echo %USERPROFILE%' 2>/dev/null | tr -d '\\r')\")/Desktop\""
             echo "  cp -f \"\$APK\" \"\$DESK/umbra_\${SHA}_\$(basename \"\$APK\")\" && echo \"Copied -> \$DESK\""
           } > "$BUNDLE_DIR/ci/artifacts/APK_LOCATION.txt"
 
-          # --- patches + apply_all.sh + worklog ---
+          # --- patches + scripts ---
           cp -f patches/rebrand/*.py "$BUNDLE_DIR/patches/" 2>/dev/null || true
-          cp -f patches/rebrand/apply_all.sh "$BUNDLE_DIR/scripts/" 2>/dev/null || true
+          cp -f patches/rebrand/apply_all.sh "$BUNDLE_DIR/patches/" 2>/dev/null || true
           cp -f ci/collect_umbra_report.sh "$BUNDLE_DIR/scripts/" 2>/dev/null || true
-          [ -f worklog.md ] && cp -f worklog.md "$BUNDLE_DIR/" 2>/dev/null || true
-          [ -f ci/umbra_report/incoming/worklog.md ] && cp -f ci/umbra_report/incoming/worklog.md "$BUNDLE_DIR/worklog.md" 2>/dev/null || true
 
-          # --- commands.log (capture the pack step commands + assertion) ---
+          # --- commands.log ---
           {
-            echo "# Pack step commands (runner: $(whoami), HOME=$HOME, UMBRA_DELIVERABLES_DIR=$UMBRA_DELIVERABLES_DIR)"
-            echo "Resolved APK (THIS run): $APK_ABS"
+            echo "# Pack step commands (v8, runner: $(whoami), HOME=$HOME)"
+            echo "PATCH_MAX: $PATCH_MAX"
+            echo "Resolved APK: $APK_ABS"
             echo "APK sha256: $APK_SHA"
-            echo "APK mtime (epoch): $APK_MTIME"
-            echo "Job started at: ${{ job.started_at }}"
-            echo "ASSERT: APK mtime >= job start (fresh-build check)."
+            echo "version_code: $VC"
           } > "$BUNDLE_DIR/commands/commands.log"
 
           # --- device README ---
-          printf '%s\n' \
-            "OPTIONAL - for the USER's real-phone screenshots only. The build agent must NOT" \
-            "put anything here and must NOT run any emulator/device test itself." \
-            > "$BUNDLE_DIR/device/README.txt"
+          printf '%s\n' "OPTIONAL - for the USER's real-phone screenshots only." > "$BUNDLE_DIR/device/README.txt"
 
-          # --- fill 01_summary.json with REAL values (full clickable ci_run_url + run number) ---
-          # v7.2.1: the runner-side zip must be self-sufficient, so 01_summary.json gets the
-          # full clickable URL + run number (not placeholders).
+          # --- F4: fill 01_summary.json with REAL values (unified, no SUMMARY.json) ---
           RUN_URL="https://github.com/halllonns93721/MyForkTelegram/actions/runs/${{ github.run_id }}"
           RUN_NUMBER="${{ github.run_number }}"
           COMMIT_FULL="${{ steps.bsha.outputs.full }}"
-          COMMIT_SHORT="${{ steps.bsha.outputs.short }}"
           if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
-            sed -i \
-              -e "s|<fill from git after commit>|$COMMIT_FULL|g" \
-              -e "s|<fill from gh after push>|${{ github.run_id }}|g" \
-              -e "s|<see 01_summary.json>|$COMMIT_SHORT|g" \
-              "$BUNDLE_DIR/01_summary.json" "$BUNDLE_DIR/00_REPORT.txt" "$BUNDLE_DIR/00_CHAT_REPLY.txt" 2>/dev/null || true
-          fi
-          # Also inject/overwrite the ci_run_url + run_number fields directly (in case the template
-          # had placeholders or stale values). Single-line python3 -c (multi-line breaks the YAML
-          # run: block scalar indentation).
-          if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
-            python3 -c 'import json,sys; p,ru,rn,cf,cs,sh,ap=sys.argv[1:8]; d=json.load(open(p)) if True else {}; d["ci_run_url"]=ru; d["ci_run_id"]=ru.rsplit("/",1)[-1]; d["run_number"]=rn; d["commit"]=cf; d["commit_short"]=cs; d["apk_sha256"]=sh; d["apk_abs_path"]=ap; d["policy"]="artifact-only; agent ships NO apk; report .zip produced ON THE RUNNER in /home/nikit/umbra_deliverables; no emulator/runtime testing in agent env; user tests on real device"; json.dump(d,open(p,"w"),indent=2)' "$BUNDLE_DIR/01_summary.json" "$RUN_URL" "$RUN_NUMBER" "$COMMIT_FULL" "$COMMIT_SHORT" "$APK_SHA" "$APK_ABS" 2>/dev/null || true
+            python3 -c 'import json,sys; p,ru,rn,cf,cs,sh,ap,vc,pm=sys.argv[1:10]; d=json.load(open(p)) if True else {}; d["ci_run_url"]=ru; d["ci_run_id"]=ru.rsplit("/",1)[-1]; d["run_number"]=rn; d["commit"]=cf; d["commit_short"]=cs; d["apk_sha256"]=sh; d["apk_abs_path"]=ap; d["version_code"]=vc; d["patch_max"]=pm; d["policy"]="ONE runner archive only; no sandbox archive; patch-aware proof; anti-stale narrative audit; no APK in archive"; json.dump(d,open(p,"w"),indent=2)' "$BUNDLE_DIR/01_summary.json" "$RUN_URL" "$RUN_NUMBER" "$COMMIT_FULL" "$SHORT" "$APK_SHA" "$APK_ABS" "$VC" "$PATCH_MAX" 2>/dev/null || true
           fi
 
           # --- ensure 00_REPORT.txt + 00_CHAT_REPLY.txt are non-empty (fail if still template) ---
@@ -910,16 +867,33 @@ jobs:
             echo "ERROR: 00_CHAT_REPLY.txt is still the template"; exit 1
           }
 
-          # --- pack with the v7.1 collector (writes NNN_*.zip into $UMBRA_DELIVERABLES_DIR) ---
+          # --- F6: REPORT_AUDIT_OK gate ---
+          # Verify all required proof files are non-empty
+          for pf in apksigner_aapt_proof.txt apk_sha256.txt source_grep.txt post_apply_code_regions.txt apply_all_diff.txt workflow_diff.txt runner_pack_step_log.txt APK_LOCATION.txt; do
+            if [ ! -s "$BUNDLE_DIR/proof/$pf" ] && [ ! -s "$BUNDLE_DIR/ci/artifacts/$pf" ]; then
+              echo "ERROR: proof/$pf is missing or empty"; exit 1
+            fi
+          done
+          # Verify 01_summary.json has the correct phase (not stale infra_v7.2)
+          PHASE_CHECK="$(python3 -c 'import json; print(json.load(open(sys.argv[1])).get("phase",""))' "$BUNDLE_DIR/01_summary.json" 2>/dev/null || echo "")"
+          if echo "$PHASE_CHECK" | grep -qi "infra_v7"; then
+            echo "ERROR: 01_summary.json phase is stale ($PHASE_CHECK) — must be re-authored"; exit 1
+          fi
+          # Verify version_code matches aapt2
+          JSON_VC="$(python3 -c 'import json; print(json.load(open(sys.argv[1])).get("version_code",""))' "$BUNDLE_DIR/01_summary.json" 2>/dev/null || echo "")"
+          if [ "$JSON_VC" != "$VC" ]; then
+            echo "ERROR: 01_summary.json version_code ($JSON_VC) != aapt2 versionCode ($VC)"; exit 1
+          fi
+          echo "REPORT_AUDIT_OK"
+
+          # --- pack with the collector (writes NNN_*.zip into $UMBRA_DELIVERABLES_DIR) ---
           chmod +x ci/collect_umbra_report.sh
-          # The collector's pack strips any .apk from ci/artifacts (v7.1: no APK in archive).
           bash ci/collect_umbra_report.sh pack "$BUNDLE_DIR"
 
           echo "=== Runner deliverables dir (ls -la) ==="
           ls -la "$UMBRA_DELIVERABLES_DIR"
           echo "=== INDEX.txt ==="
           cat "$UMBRA_DELIVERABLES_DIR/INDEX.txt" 2>/dev/null || true
-
       - name: Upload proof artifact
         if: always() && steps.build.outputs.apk_name != ''
         uses: actions/upload-artifact@v4
