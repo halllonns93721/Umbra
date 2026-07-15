@@ -19,5 +19,5 @@
     "key_algo": "RSA",
     "key_bits": 4096
   },
-  "template_version": "2482955-fix-plan-md"
+  "template_version": "30239aa-iter4-rephrased"
 }

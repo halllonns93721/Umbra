@@ -14,3 +14,5 @@ Fixed 6 bugs (B1-B6), installed 14-check semantic audit, local pre-flight, think
 - CI run: filled at enrich time.
 - REPORT_AUDIT_OK printed on the runner.
 - No git tags. Draft release deleted.
+
+Iteration: escaped placeholder tokens in PLAN.md.

@@ -13,3 +13,5 @@ Work Log:
 
 Stage Summary:
 - Fix committed + pushed. The audit should now pass (PLAN.md present in the bundle).
+
+Iteration: escaped placeholder tokens in PLAN.md.
