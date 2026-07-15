@@ -225,7 +225,7 @@ if en_old not in en_s:
         f"  Found:\n    {found}\n"
         f"  Aborting rather than guessing."
     )
-en_new = '    <string name="UmbraBgFullScreenGuide">On this phone, permission to show calls over the lock screen is granted by the pop-up that appears the first time a call arrives — tap Allow once there. It may reset after an app update, so allow it again if needed. The button below opens Android\'s full-screen-notifications setting as a secondary control.</string>'
+en_new = '    <string name="UmbraBgFullScreenGuide">On this phone, permission to show calls over the lock screen is granted by the pop-up that appears the first time a call arrives — tap Allow once there. It may reset after an app update, so allow it again if needed. The button below opens Android\\\'s full-screen-notifications setting as a secondary control.</string>'
 en_s = replace_exact(en_s, en_old, en_new, 1, "EN UmbraBgFullScreenGuide", chg)
 if en_s != en_orig:
     open(en_file, "w", encoding="utf-8").write(en_s)
