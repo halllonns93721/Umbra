@@ -857,6 +857,7 @@ jobs:
           printf '%s\n' "OPTIONAL - for the USER's real-phone screenshots only." > "$BUNDLE_DIR/device/README.txt"
 
           # --- F4: fill 01_summary.json with REAL values (unified, no SUMMARY.json) ---
+          set -e  # re-enable fail-fast for the enrichment + audit gate
           RUN_URL="https://github.com/halllonns93721/MyForkTelegram/actions/runs/${{ github.run_id }}"
           RUN_NUMBER="${{ github.run_number }}"
           COMMIT_FULL="${{ steps.bsha.outputs.full }}"
@@ -873,7 +874,6 @@ jobs:
           }
 
           # --- F6: REPORT_AUDIT_OK gate ---
-          set -e  # re-enable fail-fast for the audit gate
           # Verify all required proof files are non-empty
           for pf in apksigner_aapt_proof.txt apk_sha256.txt source_grep.txt post_apply_code_regions.txt apply_all_diff.txt workflow_diff.txt runner_pack_step_log.txt APK_LOCATION.txt; do
             if [ ! -s "$BUNDLE_DIR/proof/$pf" ] && [ ! -s "$BUNDLE_DIR/ci/artifacts/$pf" ]; then

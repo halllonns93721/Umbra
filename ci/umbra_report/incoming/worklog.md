@@ -22,3 +22,5 @@ Stage Summary:
 Updated for CI fix commit (portable grep + set +e).
 
 CI fix: removed || true from python enrichment so version_code injection errors are visible.
+
+CI fix: moved set -e before python enrichment so version_code injection is not swallowed by set +e.
