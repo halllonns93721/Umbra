@@ -31,3 +31,5 @@ an anti-stale audit that FAILS if the narrative wasn't updated for the current p
 - Commit: <fill from git after commit> on rebrand/umbra.
 - CI run: <fill from gh after push>.
 - No git tags. Draft release deleted after verification.
+
+Updated for CI fix commit (portable grep + set +e).

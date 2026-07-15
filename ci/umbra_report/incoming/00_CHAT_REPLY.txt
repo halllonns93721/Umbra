@@ -14,3 +14,5 @@ Done — INFRA v8: killed the two-pipeline divergence. There is now ONE archive 
 - Commit: <fill from git after commit> on rebrand/umbra.
 - CI run: <fill from gh after push>.
 - No git tags. Draft release deleted after verification.
+
+Updated for CI fix commit (portable grep + set +e).

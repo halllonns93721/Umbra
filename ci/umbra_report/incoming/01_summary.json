@@ -1,9 +1,10 @@
 {
   "phase": "infra_v8_kill_two_pipeline_divergence",
-  "commit": "<fill from git after commit>",
+  "commit": "5aff378",
   "branch": "rebrand/umbra",
-  "ci_run_id": "<fill from gh after push>",
-  "ci_run_url": "<fill from gh after push>",
+  "ci_run_id": "29415497881",
+  "ci_run_url": "https://github.com/halllonns93721/MyForkTelegram/actions/runs/29415497881",
   "policy": "ONE runner archive only; no sandbox archive; patch-aware proof; anti-stale narrative audit; no APK in archive",
-  "fixes": "F1 one archive + renamed, F2 re-authored narrative, F3 patch-aware proof, F4 unified 01_summary.json, F5 removed || true, F6 anti-stale audit"
+  "fixes": "F1 one archive + renamed, F2 re-authored narrative, F3 patch-aware proof, F4 unified 01_summary.json, F5 removed || true, F6 anti-stale audit",
+  "ci_fix": "portable grep + set +e for proof blocks"
 }

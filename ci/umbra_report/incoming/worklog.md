@@ -18,3 +18,5 @@ Stage Summary:
 - INFRA v8 committed + pushed. CI run executes the rewritten Pack step.
 - The single runner archive has phase == this patch, version_code == aapt2, source_grep/post_apply reflect PATCH_MAX, no APK inside, REPORT_AUDIT_OK printed.
 - No second sandbox archive.
+
+Updated for CI fix commit (portable grep + set +e).
