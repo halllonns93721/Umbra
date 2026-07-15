@@ -13,3 +13,5 @@
 - No git tags. Draft release deleted.
 
 Fix: remove ci/commands/device/scripts dirs from bundle BEFORE audit (junk files were caught by check10).
+
+Fix: also remove proof/workflow_diff.txt from bundle (check10 caught it).

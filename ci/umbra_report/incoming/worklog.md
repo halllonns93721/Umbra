@@ -17,3 +17,5 @@ Stage Summary:
 - INFRA v8.2 committed (forward commit, no amend). CI runs the rewritten audit + D4 APK delivery.
 
 Fix: clean junk dirs before audit (check10 caught ci/artifacts/APK_LOCATION.txt).
+
+Fix: remove workflow_diff.txt from bundle (check10).
