@@ -869,16 +869,18 @@ jobs:
           RUN_URL="https://github.com/halllonns93721/MyForkTelegram/actions/runs/${{ github.run_id }}"
           RUN_NUMBER="${{ github.run_number }}"
           COMMIT_FULL="${{ steps.bsha.outputs.full }}"
-          # §3: enrich 01_summary.json with enrich_summary.py (NOT sed, NOT python3 -c one-liner).
-          # The script writes atomically (temp+fsync+os.replace) and re-parses to verify.
+          # §3/E3: enrich 01_summary.json AND narrative files with enrich_summary.py v8.3.
+          # The script writes atomically (temp+fsync+os.replace), re-parses to verify,
+          # AND enriches 00_REPORT.txt + 00_CHAT_REPLY.txt with real commit_short/ci_run_url/run_number.
           if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
-            PHASE="infra_v8.1_machine_discipline_pipeline"
+            PHASE="infra_v8.3_surgical_delta"
             python3 ci/umbra_report/enrich_summary.py \
-              "$BUNDLE_DIR/01_summary.json" \
+              "$BUNDLE_DIR" \
               "$COMMIT_FULL" "$SHORT" \
               "${{ github.run_id }}" "$RUN_URL" "$RUN_NUMBER" \
-              "$VC" "12.8.1" "$APK_SHA" "$(basename "$APK_ABS")" \
-              "$PATCH_NUM" "$PATCH_MAX" "$PHASE"
+              "$VC" "12.8.1" "$APK_SHA" \
+              "$PATCH_NUM" "$PATCH_MAX" "$PHASE" \
+              "$BUNDLE_DIR" "$BUNDLE_DIR"
           else
             echo "ERROR: $BUNDLE_DIR/01_summary.json does NOT exist — cp from ci/umbra_report/incoming/ failed"; exit 1
           fi
@@ -891,39 +893,48 @@ jobs:
             echo "ERROR: 00_CHAT_REPLY.txt is still the template"; exit 1
           }
 
-          # --- §9: SEMANTIC AUDIT (ci/umbra_report_audit.sh) ---
-          # D2/v8.2: remove junk dirs from the bundle BEFORE the audit (the collector used to do this,
-          # but the audit runs BEFORE the collector — so we must clean here).
+          # --- §9: SEMANTIC AUDIT (ci/umbra_report_audit.sh) + E5: capture to proof/audit_result.txt ---
           rm -rf "$BUNDLE_DIR/ci" "$BUNDLE_DIR/commands" "$BUNDLE_DIR/device" "$BUNDLE_DIR/scripts"
           rm -f "$BUNDLE_DIR/proof/workflow_diff.txt"
-          # Run the 14-check semantic audit against the packed tree BEFORE zipping.
-          # The audit uses json.load (not grep) to verify JSON validity + schema.
           chmod +x ci/umbra_report_audit.sh
-          bash ci/umbra_report_audit.sh "$BUNDLE_DIR" "$GITHUB_WORKSPACE"
-          # Self-test (§9-check14)
-          chmod +x ci/umbra_report_audit_selftest.sh
-          bash ci/umbra_report_audit_selftest.sh
+          # E5: capture audit output + self-test to proof/audit_result.txt
+          {
+            echo "=== SEMANTIC AUDIT (v8.3) ==="
+            bash ci/umbra_report_audit.sh "$BUNDLE_DIR" "$GITHUB_WORKSPACE"
+            echo
+            echo "=== SELF-TEST ==="
+            chmod +x ci/umbra_report_audit_selftest.sh
+            bash ci/umbra_report_audit_selftest.sh
+          } > "$BUNDLE_DIR/proof/audit_result.txt" 2>&1
+          # Re-run audit to get exit code (the { } block above captured stdout but not exit)
+          bash ci/umbra_report_audit.sh "$BUNDLE_DIR" "$GITHUB_WORKSPACE" >/dev/null 2>&1 || {
+            echo "ERROR: audit failed — see proof/audit_result.txt"; cat "$BUNDLE_DIR/proof/audit_result.txt"; exit 1
+          }
+          # Re-run self-test for exit code
+          bash ci/umbra_report_audit_selftest.sh >/dev/null 2>&1 || {
+            echo "ERROR: self-test failed — see proof/audit_result.txt"; cat "$BUNDLE_DIR/proof/audit_result.txt"; exit 1
+          }
 
           # --- pack with the collector (writes NNN_*.zip into $UMBRA_DELIVERABLES_DIR) ---
           chmod +x ci/collect_umbra_report.sh
           bash ci/collect_umbra_report.sh pack "$BUNDLE_DIR"
 
-          # --- D4: APK-to-delivery ONLY on REPORT_AUDIT_OK (kill report/APK divergence) ---
-          # The APK is published to the delivery dir ONLY when the audit passed.
-          # Canonical name: umbra-v<version_name>-<version_code>-arm64-v8a.apk
-          # This ensures the report and APK originate from the SAME green run.
-          DELIVERY_DIR="$(ls -1t "$UMBRA_DELIVERABLES_DIR"/*.zip 2>/dev/null | head -1 | xargs dirname 2>/dev/null || echo "")"
+          # --- E1/D4: APK-to-delivery ONLY on REPORT_AUDIT_OK (kill report/APK divergence) ---
+          # Canonical name: umbra-v<version_name>-<version_code>-arm64-v8a.apk (E2/E3.3)
+          CANONICAL_APK="umbra-v12.8.1-${VC}-arm64-v8a.apk"
+          DELIVERY_DIR="$(dirname "$(ls -1t "$UMBRA_DELIVERABLES_DIR"/*.zip 2>/dev/null | head -1)" 2>/dev/null || echo "")"
           if [ -n "$DELIVERY_DIR" ] && [ -f "$APK_ABS" ]; then
-            CANONICAL_APK="umbra-v12.8.1-${VC}-arm64-v8a.apk"
-            # Atomically copy the APK to the delivery dir (temp + mv)
+            # E1: Atomic copy (temp + mv) to delivery dir with canonical name
             cp -f "$APK_ABS" "$DELIVERY_DIR/${CANONICAL_APK}.tmp"
             mv -f "$DELIVERY_DIR/${CANONICAL_APK}.tmp" "$DELIVERY_DIR/$CANONICAL_APK"
-            echo "D4: APK published to delivery dir: $DELIVERY_DIR/$CANONICAL_APK"
-            # Write a report_manifest.sha256 for the next run's anti-stale check (D3)
+            echo "E1/D4: APK published to delivery dir: $DELIVERY_DIR/$CANONICAL_APK"
+            # Write report_manifest.sha256 for D3 anti-stale
             sha256sum "$BUNDLE_DIR/00_REPORT.txt" "$BUNDLE_DIR/00_CHAT_REPLY.txt" "$BUNDLE_DIR/worklog.md" "$BUNDLE_DIR/01_summary.json" > "$DELIVERY_DIR/report_manifest.sha256"
-            echo "D4: report_manifest.sha256 written"
+            echo "D3: report_manifest.sha256 written"
+            # E1: Verify the APK path is NOT under _work/ (audit check)
+            case "$DELIVERY_DIR" in *_work/*) echo "ERROR: E1 — delivery dir is under _work/"; exit 1 ;; esac
           else
-            echo "ERROR: D4 — cannot publish APK (delivery dir or APK not found)"; exit 1
+            echo "ERROR: E1 — cannot publish APK (delivery dir or APK not found)"; exit 1
           fi
 
           echo "=== Runner deliverables dir (ls -la) ==="

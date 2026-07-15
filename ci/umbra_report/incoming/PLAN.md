@@ -56,3 +56,13 @@ Will NOT touch:
 - Any app source file
 - Signing config / keystore
 - ci/umbra_report/enrich_summary.py (unchanged from v8.1)
+
+## v8.3 ADDENDUM to §1.3 KNOWN-FAILURE REGISTER
+(l) D4 was narrated as done but never actually ran — the APK was still pulled from _work/ under a third name. FIXED by E1: workflow publishes canonical APK to delivery dir gated on REPORT_AUDIT_OK; audit checks path is not under _work/.
+(m) Three names for one APK (NagramX-..., MyForkTelegram-..., umbra-...) — FIXED by E2: enrich_summary.py computes canonical name; audit rejects non-canonical.
+(n) Narrative said "filled at enrich time" because enrich only touched JSON, not prose — FIXED by E3: enrich_summary.py now writes real values into 00_REPORT.txt + 00_CHAT_REPLY.txt.
+(o) Narrative accreted "Fix:" footnotes across iterations — FIXED by E4: audit rejects ^(Fix|CI fix): lines; narrative fully overwritten each commit.
+(p) REPORT_AUDIT_OK was claimed in chat but not in any packed proof file — FIXED by E5: proof/audit_result.txt packed + verified.
+(q) apply_all_diff.txt was headers-only — FIXED by E6: audit requires >5 non-header lines + PATCH_MAX.
+(r) 01_summary.json was missing tasks[] and had stale phase — FIXED by E7: enrich includes tasks[]; audit rejects stale v8.1 phase.
+(s) §7 hard stop was advisory text, not enforced — FIXED by E8: documented as hard rule; PAT sourced from env not inline.

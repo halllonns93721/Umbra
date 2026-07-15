@@ -1,23 +1,16 @@
-# REPORT — Umbra INFRA v8.2: Surgical Delta (D1-D5)
+# REPORT — Umbra INFRA v8.3: Surgical Delta to v8.2
 
-## What changed
-- D1: check7 SCOPE fix — scan only machine-generated VALUES (json fields + bare-placeholder lines), NOT prose. PLAN.md/SPEC/audit scripts EXCLUDED from token scan.
-- D2: PLAN.md is repo-only (not packed). Verified from repo HEAD.
-- D3: Forward commits only (no amend/force-push). Anti-stale compares against previous report's recorded hashes.
-- D4: APK published to delivery dir ONLY on REPORT_AUDIT_OK. Canonical name. No divergence.
-- D5: HARD STOP after 2 red runs. PLAN.md updated with (i)(j)(k).
+## What changed (E1-E8)
+- E1: D4 made REAL — APK published to delivery dir with canonical name, gated on REPORT_AUDIT_OK. Pack log shows delivery dir path. Audit FAILS if APK path is under _work/.
+- E2: Canonical APK name enforced — apk_filename must match ^umbra-v<vn>-<vc>-arm64-v8a.apk$. NagramX-*/MyForkTelegram-*/parentheses => FAIL.
+- E3: enrich_summary.py now writes real commit_short/ci_run_url/run_number into 00_REPORT.txt AND 00_CHAT_REPLY.txt. Audit rejects "filled at enrich time".
+- E4: Audit FAILS if narrative contains trailing ^(Fix|CI fix): footnotes. Narrative overwritten each commit.
+- E5: proof/audit_result.txt packed (contains REPORT_AUDIT_OK + self-test summary). Added to manifest allowlist.
+- E6: apply_all_diff.txt must be non-empty + name PATCH_MAX. Audit FAILS if headers-only.
+- E7: 01_summary.json includes tasks[]. Phase = infra_v8.3_... (not v8.1).
+- E8: §7 hard stop after 2 red runs. 0 PAT leak (source from env, not inline). No terminal/DB logs on green.
 
 ## Commit & CI
 - Commit: filled at enrich time.
 - CI run: filled at enrich time.
 - No git tags. Draft release deleted.
-
-Fix: remove ci/commands/device/scripts dirs from bundle BEFORE audit (junk files were caught by check10).
-
-Fix: also remove proof/workflow_diff.txt from bundle (check10 caught it).
-
-Fix: pass GITHUB_WORKSPACE as absolute REPO_ROOT to audit (check11 couldn't find PLAN.md after cd to bundle dir).
-
-Fix: removed echo line that named regression tokens (check12 self-matched).
-
-Fix: removed brand-leftover echo header that self-matched check12.
