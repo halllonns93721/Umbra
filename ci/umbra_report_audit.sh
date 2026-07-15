@@ -49,8 +49,12 @@ cd "$TREE"
 
 FAIL() { echo "AUDIT FAIL: $1"; exit 1; }
 
-# Helper: list proof/*.txt EXCLUDING audit_result.txt (which this script writes).
-proof_txts() { find proof -maxdepth 1 -type f -name '*.txt' ! -name 'audit_result.txt' 2>/dev/null | sort; }
+# Helper: list proof/*.txt EXCLUDING audit_result.txt (which this script writes)
+# and audit_selftest.txt (1a: the self-test's raw output lives there so its
+# legitimate "AUDIT FAIL: checkX" lines from known-bad fixtures can NEVER collide
+# with --verify's grep of audit_result.txt). 1b: || true so an empty proof/ dir
+# (legitimate when no real proof files exist yet) does not abort under pipefail.
+proof_txts() { find proof -maxdepth 1 -type f -name '*.txt' ! -name 'audit_result.txt' ! -name 'audit_selftest.txt' 2>/dev/null | sort || true; }
 
 # 1. JSON PARSE
 python3 -c "import json; json.load(open('01_summary.json'))" 2>/dev/null || FAIL "check1: 01_summary.json is not valid JSON"

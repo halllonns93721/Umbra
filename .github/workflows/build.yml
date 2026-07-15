@@ -899,32 +899,44 @@ jobs:
           # captured into proof/audit_result.txt; its exit code is propagated.
           # Then the SEPARATE --verify meta-check reads the FINISHED file and
           # forbids a green job whose proof still says "AUDIT FAIL".
+          # 1a: the self-test runs to a SEPARATE file (proof/audit_selftest.txt)
+          # so its legitimate "AUDIT FAIL: checkX" lines from known-bad fixtures
+          # can NEVER collide with --verify's grep of audit_result.txt. Only a
+          # sanitized one-line "SELFTEST: N/N PASS" is appended to audit_result.txt.
           # ====================================================================
           chmod +x ci/umbra_report_audit.sh ci/umbra_report_audit_selftest.sh
           bash ci/umbra_report_audit.sh "$BUNDLE_DIR" "$GITHUB_WORKSPACE" > "$BUNDLE_DIR/proof/audit_result.txt" 2>&1
           AUDIT_RC=$?
-          # Append the self-test summary to the same file (audit never reads this file).
-          {
-            echo
-            echo "=== SELF-TEST ==="
-            bash ci/umbra_report_audit_selftest.sh
-          } >> "$BUNDLE_DIR/proof/audit_result.txt" 2>&1
+          # 1a: self-test → SEPARATE file (raw output stays out of audit_result.txt)
+          bash ci/umbra_report_audit_selftest.sh > "$BUNDLE_DIR/proof/audit_selftest.txt" 2>&1
           ST_RC=$?
+          # Append only a SANITIZED one-line self-test verdict to audit_result.txt.
+          if [ "$ST_RC" -eq 0 ]; then
+            ST_PASS="$(grep -c 'SELF-TEST OK' "$BUNDLE_DIR/proof/audit_selftest.txt" 2>/dev/null || echo 0)"
+            ST_TOTAL="$(grep -cE 'SELF-TEST (OK|FAIL)' "$BUNDLE_DIR/proof/audit_selftest.txt" 2>/dev/null || echo 0)"
+            echo "SELFTEST: ${ST_PASS}/${ST_TOTAL} PASS" >> "$BUNDLE_DIR/proof/audit_result.txt"
+          else
+            echo "SELFTEST: FAIL (rc=$ST_RC — see proof/audit_selftest.txt)" >> "$BUNDLE_DIR/proof/audit_result.txt"
+          fi
           cat "$BUNDLE_DIR/proof/audit_result.txt"
+          echo "--- proof/audit_selftest.txt ---"
+          cat "$BUNDLE_DIR/proof/audit_selftest.txt"
           # F1: a nonzero audit MUST turn the CI job red.
           if [ "$AUDIT_RC" -ne 0 ]; then
             echo "::error::F1: semantic audit failed (rc=$AUDIT_RC). proof/audit_result.txt above. CI job turns RED."
             exit 1
           fi
           # F1 meta-check (F2 separate verifier): a green audit whose packed proof
-          # contains "AUDIT FAIL" is the worst outcome — forbidden.
+          # contains "AUDIT FAIL" is the worst outcome — forbidden. 1a: --verify
+          # scans ONLY audit_result.txt (never audit_selftest.txt), so the
+          # self-test's known-bad "AUDIT FAIL" lines cannot false-fail an honest green.
           bash ci/umbra_report_audit.sh --verify "$BUNDLE_DIR" || {
             echo "::error::F1 meta-check: proof/audit_result.txt is dishonest (contains AUDIT FAIL or lacks REPORT_AUDIT_OK). CI job turns RED."
             exit 1
           }
           # Self-test must pass too.
           if [ "$ST_RC" -ne 0 ]; then
-            echo "::error::self-test failed (rc=$ST_RC). CI job turns RED."
+            echo "::error::self-test failed (rc=$ST_RC). CI job turns RED. See proof/audit_selftest.txt."
             exit 1
           fi
           echo "F1/F2: audit OK + meta-check OK + self-test OK."

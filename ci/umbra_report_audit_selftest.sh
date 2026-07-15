@@ -185,5 +185,29 @@ make_base_tree "$TMPDIR/n"
 echo "# orphan patch" > "$TMPDIR/n/patches/23_text_overlap_fix.py"
 run_fixture "F7-orphan-patch" "$TMPDIR/n"
 
+# (o) 1a collision: GREEN audit_result.txt (contains REPORT_AUDIT_OK) + raw
+# self-test output with "AUDIT FAIL: checkX" lines in the SEPARATE
+# audit_selftest.txt. --verify reads ONLY audit_result.txt → must return OK.
+# This proves the self-test's known-bad "AUDIT FAIL" lines cannot false-fail
+# an honest green (they live in audit_selftest.txt, which --verify never reads).
+make_base_tree "$TMPDIR/o"
+mkdir -p "$TMPDIR/o/proof"
+cat > "$TMPDIR/o/proof/audit_result.txt" <<'EOF'
+=== SEMANTIC AUDIT (v8.4) ===
+REPORT_AUDIT_OK
+SELFTEST: 15/15 PASS
+EOF
+# Simulate the raw self-test output (known-bad fixtures print "AUDIT FAIL" in
+# the audit they invoke — but the self-test suppresses it; here we simulate a
+# future change that leaks it, to PROVE the separation holds).
+cat > "$TMPDIR/o/proof/audit_selftest.txt" <<'EOF'
+SELF-TEST OK: missing-comma-JSON
+SELF-TEST OK: extra-junk-file
+AUDIT FAIL: check1: 01_summary.json is not valid JSON
+SELF-TEST OK: F3-forbidden-name-in-proof
+SELF-TEST RESULTS: 15 passed, 0 failed
+EOF
+run_fixture_verify "1a-collision-green-audit-selftest-has-AUDIT-FAIL" "$TMPDIR/o" "true"
+
 echo; echo "SELF-TEST RESULTS: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1
