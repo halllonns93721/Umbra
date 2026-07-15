@@ -863,8 +863,9 @@ jobs:
           COMMIT_FULL="${{ steps.bsha.outputs.full }}"
           if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
             echo "DEBUG: 01_summary.json exists, running python enrichment..."
-            python3 -c 'import json,sys; p,ru,rn,cf,cs,sh,ap,vc,pm=sys.argv[1:10]; d=json.load(open(p)); d["ci_run_url"]=ru; d["ci_run_id"]=ru.rsplit("/",1)[-1]; d["run_number"]=rn; d["commit"]=cf; d["commit_short"]=cs; d["apk_sha256"]=sh; d["apk_abs_path"]=ap; d["version_code"]=vc; d["patch_max"]=pm; d["policy"]="ONE runner archive only; no sandbox archive; patch-aware proof; anti-stale narrative audit; no APK in archive"; f=open(p,"w"); json.dump(d,f,indent=2); f.close()' "$BUNDLE_DIR/01_summary.json" "$RUN_URL" "$RUN_NUMBER" "$COMMIT_FULL" "$SHORT" "$APK_SHA" "$APK_ABS" "$VC" "$PATCH_MAX"
+            python3 -c 'import json,sys; p,ru,rn,cf,cs,sh,ap,vc,pm=sys.argv[1:10]; d=json.load(open(p)); d["ci_run_url"]=ru; d["ci_run_id"]=ru.rsplit("/",1)[-1]; d["run_number"]=rn; d["commit"]=cf; d["commit_short"]=cs; d["apk_sha256"]=sh; d["apk_abs_path"]=ap; d["version_code"]=vc; d["patch_max"]=pm; d["policy"]="ONE runner archive only; no sandbox archive; patch-aware proof; anti-stale narrative audit; no APK in archive"; s=json.dumps(d,indent=2); open(p,"w").write(s)' "$BUNDLE_DIR/01_summary.json" "$RUN_URL" "$RUN_NUMBER" "$COMMIT_FULL" "$SHORT" "$APK_SHA" "$APK_ABS" "$VC" "$PATCH_MAX"
             echo "DEBUG: python enrichment done. version_code in JSON: $(python3 -c 'import json; print(json.load(open(sys.argv[1])).get("version_code","MISSING"))' "$BUNDLE_DIR/01_summary.json" 2>/dev/null || echo 'PARSE_FAIL')"
+            echo "DEBUG: first 200 bytes of 01_summary.json: $(head -c 200 "$BUNDLE_DIR/01_summary.json" 2>/dev/null)"
           else
             echo "ERROR: $BUNDLE_DIR/01_summary.json does NOT exist — cp from ci/umbra_report/incoming/ failed"; exit 1
           fi
