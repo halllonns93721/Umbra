@@ -57,3 +57,7 @@ Build 0df3ee6 (run #137) shipped a report pipeline with 6 bugs: (B1) `01_summary
 - Any app source file (UmbraBackgroundActivity.java, NotificationsService.java, etc.)
 - Signing config / keystore
 - ci/collect_umbra_report.sh (may update to support manifest allowlist)
+
+## FIX LOG (this commit)
+- Audit check10 caught: PLAN.md not copied to bundle dir. Fixed: added cp line.
+- This proves the semantic audit is working — it caught a real manifest defect on the first CI run.

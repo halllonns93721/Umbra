@@ -1,14 +1,18 @@
-# REPORT — Umbra INFRA v8.1: Machine-Discipline Report Pipeline
+# REPORT — Umbra INFRA v8.1: Machine-Discipline Report Pipeline (fix: copy PLAN.md to bundle)
 
-## What changed
-Fixed 6 bugs in the report pipeline (B1-B6) and installed a semantic audit, local pre-flight gate, and think/plan discipline.
+## What changed (this fix commit)
+The audit correctly caught that PLAN.md was committed to ci/umbra_report/incoming/ but the Pack step
+did not copy it to the bundle dir. Fixed: added `cp -f ci/umbra_report/incoming/PLAN.md "$BUNDLE_DIR/"`.
+Also added PLAN.md to the anti-stale audit loop.
 
-- B1: 01_summary.json was invalid JSON (sed inserted a key without a comma). FIXED: replaced sed with a real Python script (enrich_summary.py) that writes atomically (temp+fsync+replace) and re-parses to verify.
-- B2: Junk files leaked into the archive. FIXED: manifest allowlist (§4.1); zip from explicit list, not zip -r.
-- B3: Unfilled placeholders shipped. FIXED: enrich_summary.py fills all fields from build facts; audit check7 rejects placeholders.
-- B4: Narrative was appended, not rewritten. FIXED: overwrite incoming/ per commit (§5).
-- B5: Audit was text-grep, not semantic. FIXED: 14-check semantic audit (ci/umbra_report_audit.sh) using json.load.
-- B6: Debug keys polluted the schema. FIXED: canonical schema (§3.2) with no ci_fix* keys; enrich_summary.py rejects unknown keys.
+## Previous commit (fcccc7c) summary
+Fixed 6 bugs (B1-B6), installed semantic audit, local pre-flight, think/plan discipline.
+- B1: replaced sed JSON enrichment with enrich_summary.py (atomic write + re-parse verify).
+- B2: manifest allowlist — junk files no longer packed.
+- B3: enrich_summary.py fills all fields; no placeholders survive.
+- B4: overwrite narrative per commit; no accretion.
+- B5: 14-check semantic audit using json.load (not grep).
+- B6: canonical schema; no debug keys.
 
 ## Commit & CI
 - Commit: filled at enrich time.

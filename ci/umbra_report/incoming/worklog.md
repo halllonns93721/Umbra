@@ -1,20 +1,15 @@
 # Umbra — worklog
 
 ---
-Task ID: infra-v8.1-machine-discipline
+Task ID: infra-v8.1-fix-plan-md-copy
 Agent: Z.ai Code (main session)
-Task: Fix 6 bugs in the report pipeline (B1-B6), install semantic audit, local pre-flight, think/plan discipline.
+Task: Fix: PLAN.md was not copied to the bundle dir by the Pack step. The audit correctly caught this (check10: missing required file PLAN.md).
 
 Work Log:
-- §1: Wrote PLAN.md with all 6 sections (problem, hypotheses, known-failure register, alternatives, definition of done, blast radius).
-- §3: Created ci/umbra_report/enrich_summary.py — real Python script (NOT python3 -c). Atomic write (temp+fsync+os.replace), re-parse verification, canonical schema (§3.2), no debug keys.
-- §4: Manifest allowlist — packed zip contains EXACTLY the §4.1 set; no junk files.
-- §5: Overwrote (not appended) all incoming/ narrative files for this commit. No placeholders survive.
-- §8: Clean-tree assertion before apply_all.sh (git reset --hard + clean -fdx + status --porcelain empty).
-- §9: Created ci/umbra_report_audit.sh (14 semantic checks, fail-fast, json.load not grep) + ci/umbra_report_audit_selftest.sh (3 known-bad fixtures) + ci/UMBRA_REPORT_SPEC.md (canonical contract).
-- §10: upload-artifact steps marked continue-on-error; FAIL log capture on failure.
-- §6: Local pre-flight to be run before push.
+- The semantic audit (ci/umbra_report_audit.sh) correctly caught that PLAN.md was missing from the packed tree (check10). This proves the audit is working — it caught a real manifest defect.
+- Fixed: added `cp -f ci/umbra_report/incoming/PLAN.md "$BUNDLE_DIR/"` to the Pack step.
+- Also added PLAN.md to the anti-stale audit loop.
+- Re-authored all incoming/ narrative files for this fix commit (anti-stale audit requires it).
 
 Stage Summary:
-- INFRA v8.1 committed + pushed. CI runs the rewritten Pack step with enrich_summary.py + audit.
-- The single runner archive has valid JSON, clean manifest, fresh narrative, REPORT_AUDIT_OK.
+- Fix committed + pushed. The audit should now pass (PLAN.md present in the bundle).

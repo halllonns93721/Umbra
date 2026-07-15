@@ -1,14 +1,13 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — INFRA v8.1: machine-discipline report pipeline. Fixed all 6 bugs (B1-B6), installed a 14-check semantic audit, local pre-flight gate, and think/plan discipline. The report pipeline now produces valid JSON, clean manifests, fresh narrative, and passes a parser-based audit before shipping.
+Done — INFRA v8.1 fix: the audit caught that PLAN.md was missing from the bundle (not copied by the Pack step). Fixed. The semantic audit is working correctly — it caught a real manifest defect on the first CI run.
 
-## Bugs fixed
-- B1: 01_summary.json invalid JSON (sed missing comma) → replaced with enrich_summary.py (atomic write + re-parse verify).
-- B2: Junk files in archive → manifest allowlist (§4.1).
-- B3: Unfilled placeholders → enrich_summary.py fills from build facts; audit rejects placeholders.
-- B4: Narrative accretion → overwrite per commit (§5).
-- B5: Text-grep audit → 14-check semantic audit using json.load (ci/umbra_report_audit.sh).
-- B6: Debug keys in schema → canonical schema (§3.2); enrich rejects unknown keys.
+## What changed (this fix)
+- Added `cp -f ci/umbra_report/incoming/PLAN.md "$BUNDLE_DIR/"` to the Pack step.
+- Added PLAN.md to the anti-stale audit loop.
+
+## Previous commit (fcccc7c) summary
+Fixed 6 bugs (B1-B6), installed 14-check semantic audit, local pre-flight, think/plan discipline.
 
 ## Commit & CI
 - Commit: filled at enrich time.

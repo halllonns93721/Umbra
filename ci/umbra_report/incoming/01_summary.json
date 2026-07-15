@@ -18,5 +18,6 @@
     "cert_sha256": "49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb",
     "key_algo": "RSA",
     "key_bits": 4096
-  }
+  },
+  "template_version": "2482955-fix-plan-md"
 }

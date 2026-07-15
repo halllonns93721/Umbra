@@ -668,12 +668,13 @@ jobs:
             cp -f ci/umbra_report/incoming/00_CHAT_REPLY.txt "$BUNDLE_DIR/" 2>/dev/null || true
             cp -f ci/umbra_report/incoming/worklog.md "$BUNDLE_DIR/" 2>/dev/null || true
             cp -f ci/umbra_report/incoming/01_summary.json "$BUNDLE_DIR/" 2>/dev/null || true
+            cp -f ci/umbra_report/incoming/PLAN.md "$BUNDLE_DIR/" 2>/dev/null || true
           fi
 
           # --- F6: ANTI-STALE AUDIT — FAIL if any incoming/ narrative file unchanged since prev commit ---
           HAS_PARENT="$(git -C . rev-parse --verify HEAD~1^{commit} 2>/dev/null || echo "")"
           if [ -n "$HAS_PARENT" ]; then
-            for nf in 00_REPORT.txt 00_CHAT_REPLY.txt worklog.md 01_summary.json; do
+            for nf in 00_REPORT.txt 00_CHAT_REPLY.txt worklog.md 01_summary.json PLAN.md; do
               if [ -f "ci/umbra_report/incoming/$nf" ]; then
                 OLD_BLOB="$(git -C . show "HEAD~1:ci/umbra_report/incoming/$nf" 2>/dev/null | sha256sum | awk '{print $1}')"
                 NEW_BLOB="$(git -C . show "HEAD:ci/umbra_report/incoming/$nf" 2>/dev/null | sha256sum | awk '{print $1}')"
