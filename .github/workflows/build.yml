@@ -886,12 +886,12 @@ jobs:
           fi
 
           # --- ensure 00_REPORT.txt + 00_CHAT_REPLY.txt are non-empty (fail if still template) ---
-          grep -q 'agent must OVERWRITE' "$BUNDLE_DIR/00_REPORT.txt" 2>/dev/null && {
+          if grep -q 'agent must OVERWRITE' "$BUNDLE_DIR/00_REPORT.txt" 2>/dev/null; then
             echo "ERROR: 00_REPORT.txt is still the template"; exit 1
-          }
-          grep -q 'agent must OVERWRITE' "$BUNDLE_DIR/00_CHAT_REPLY.txt" 2>/dev/null && {
+          fi
+          if grep -q 'agent must OVERWRITE' "$BUNDLE_DIR/00_CHAT_REPLY.txt" 2>/dev/null; then
             echo "ERROR: 00_CHAT_REPLY.txt is still the template"; exit 1
-          }
+          fi
 
           # --- §9: SEMANTIC AUDIT (ci/umbra_report_audit.sh) + E5: capture to proof/audit_result.txt ---
           rm -rf "$BUNDLE_DIR/ci" "$BUNDLE_DIR/commands" "$BUNDLE_DIR/device" "$BUNDLE_DIR/scripts"

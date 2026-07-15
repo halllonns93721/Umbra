@@ -1,6 +1,6 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — INFRA v8.3: surgical delta to v8.2. Fixed 8 defects (E1-E8): D4 made real (canonical APK in delivery dir), canonical name enforced, narrative enriched with real values, no accreted footnotes, audit_result.txt packed, apply_all_diff non-empty, tasks[] in schema, hard stop + secret hygiene.
+Done — INFRA v8.3: surgical delta to v8.2. Fixed 8 defects (E1-E8): D4 made real, canonical name enforced, narrative enriched, no accreted footnotes, audit_result.txt packed, apply_all_diff non-empty, tasks[] in schema, hard stop + secret hygiene.
 
 ## Commit & CI
 - Commit: filled at enrich time.
