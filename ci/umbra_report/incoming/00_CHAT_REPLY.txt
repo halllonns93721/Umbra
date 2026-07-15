@@ -11,3 +11,5 @@ Done — INFRA v8.2: surgical delta to v8.1. Fixed the 4 false-positive audit fa
 Fix: clean junk dirs before audit.
 
 Fix: remove workflow_diff.txt from bundle.
+
+Fix: absolute REPO_ROOT for PLAN.md check.

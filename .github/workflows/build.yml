@@ -899,7 +899,7 @@ jobs:
           # Run the 14-check semantic audit against the packed tree BEFORE zipping.
           # The audit uses json.load (not grep) to verify JSON validity + schema.
           chmod +x ci/umbra_report_audit.sh
-          bash ci/umbra_report_audit.sh "$BUNDLE_DIR" .
+          bash ci/umbra_report_audit.sh "$BUNDLE_DIR" "$GITHUB_WORKSPACE"
           # Self-test (§9-check14)
           chmod +x ci/umbra_report_audit_selftest.sh
           bash ci/umbra_report_audit_selftest.sh

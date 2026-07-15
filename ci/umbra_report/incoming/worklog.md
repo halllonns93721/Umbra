@@ -19,3 +19,5 @@ Stage Summary:
 Fix: clean junk dirs before audit (check10 caught ci/artifacts/APK_LOCATION.txt).
 
 Fix: remove workflow_diff.txt from bundle (check10).
+
+Fix: GITHUB_WORKSPACE as REPO_ROOT (check11).
