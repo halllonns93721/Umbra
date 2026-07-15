@@ -43,6 +43,7 @@ for step in \
   90_lockscreen_call_deeplink_polish \
   91_lockscreen_call_guide_honest \
   92_umbra_app_lock \
+  93_remove_app_lock_rows \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
