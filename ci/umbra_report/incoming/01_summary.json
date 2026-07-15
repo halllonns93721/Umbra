@@ -9,5 +9,6 @@
   "ci_fix": "portable grep + set +e for proof blocks",
   "ci_fix2": "removed || true from python enrichment",
   "ci_fix3": "moved set -e before python enrichment",
-  "ci_fix4": "debug python enrichment"
+  "ci_fix4": "debug python enrichment",
+  "ci_fix5": "explicit f.close()"
 }
