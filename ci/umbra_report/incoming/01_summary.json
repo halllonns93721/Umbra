@@ -1,7 +1,7 @@
 {
   "patch_number": 94,
   "patch_name": "94_passcode_toggle_rebrand",
-  "phase": "infra_v8.1_machine_discipline_pipeline",
+  "phase": "infra_v8.2_surgical_delta",
   "commit": "<fill at enrich time>",
   "commit_short": "<fill at enrich time>",
   "branch": "rebrand/umbra",
@@ -18,6 +18,5 @@
     "cert_sha256": "49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb",
     "key_algo": "RSA",
     "key_bits": 4096
-  },
-  "template_version": "30239aa-iter4-rephrased"
+  }
 }

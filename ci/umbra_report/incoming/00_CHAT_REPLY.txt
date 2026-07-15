@@ -1,18 +1,9 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — INFRA v8.1 fix: the audit caught that PLAN.md was missing from the bundle (not copied by the Pack step). Fixed. The semantic audit is working correctly — it caught a real manifest defect on the first CI run.
-
-## What changed (this fix)
-- Added `cp -f ci/umbra_report/incoming/PLAN.md "$BUNDLE_DIR/"` to the Pack step.
-- Added PLAN.md to the anti-stale audit loop.
-
-## Previous commit (fcccc7c) summary
-Fixed 6 bugs (B1-B6), installed 14-check semantic audit, local pre-flight, think/plan discipline.
+Done — INFRA v8.2: surgical delta to v8.1. Fixed the 4 false-positive audit failures by restricting check7 to machine-generated VALUES (not prose). PLAN.md is now repo-only. APK published to delivery dir only on REPORT_AUDIT_OK. Forward commits only.
 
 ## Commit & CI
 - Commit: filled at enrich time.
 - CI run: filled at enrich time.
 - REPORT_AUDIT_OK printed on the runner.
 - No git tags. Draft release deleted.
-
-Iteration: escaped placeholder tokens in PLAN.md.

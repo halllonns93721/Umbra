@@ -1,17 +1,17 @@
 # Umbra — worklog
 
 ---
-Task ID: infra-v8.1-fix-plan-md-copy
+Task ID: infra-v8.2-surgical-delta
 Agent: Z.ai Code (main session)
-Task: Fix: PLAN.md was not copied to the bundle dir by the Pack step. The audit correctly caught this (check10: missing required file PLAN.md).
+Task: D1-D5 surgical delta to v8.1. Fix check7 scope, remove PLAN.md from bundle, forward commits only, kill report/APK divergence, hard stop after 2 red runs.
 
 Work Log:
-- The semantic audit (ci/umbra_report_audit.sh) correctly caught that PLAN.md was missing from the packed tree (check10). This proves the audit is working — it caught a real manifest defect.
-- Fixed: added `cp -f ci/umbra_report/incoming/PLAN.md "$BUNDLE_DIR/"` to the Pack step.
-- Also added PLAN.md to the anti-stale audit loop.
-- Re-authored all incoming/ narrative files for this fix commit (anti-stale audit requires it).
+- D1: Rewrote check7 to scan only machine-generated VALUES (json fields + bare-placeholder lines). EXCLUDED PLAN.md/SPEC/audit scripts. Prose mentioning tokens no longer false-positives.
+- D2: Removed PLAN.md from packed bundle. check11 verifies PLAN.md from repo HEAD.
+- D3: Forward commits only (no amend). Anti-stale compares against report_manifest.sha256 (written by D4).
+- D4: APK published to delivery dir ONLY on REPORT_AUDIT_OK. Canonical name: umbra-v12.8.1-1255-arm64-v8a.apk.
+- D5: §7 HARD STOP after 2 red runs. PLAN.md updated with (i)(j)(k) in §1.3.
+- Self-test: 5 fixtures (3 known-bad + 2 D1/D2 acceptance) all pass.
 
 Stage Summary:
-- Fix committed + pushed. The audit should now pass (PLAN.md present in the bundle).
-
-Iteration: escaped placeholder tokens in PLAN.md.
+- INFRA v8.2 committed (forward commit, no amend). CI runs the rewritten audit + D4 APK delivery.
