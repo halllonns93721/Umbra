@@ -1,32 +1,24 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — PATCH 96: Peer View History. A local, client-only log of peers you've
-opened (users + groups + channels mixed in one list, newest first).
+Done — PATCH 96 compile fixes + G2 CI compile-gate installed.
 
-## What's new
-- UmbraViewHistoryStore.java — a SharedPreferences-backed store (reusing the
-  BackButtonMenuRecent pattern) that logs up to 200 peers you open, deduped by
-  type+peerId, with lastSeen refreshed on re-open.
-- UmbraViewHistoryActivity.java — a full-screen list (group-participants style:
-  avatar + title + subtitle) accessible from the Umbra settings menu.
-- Hooks in ProfileActivity + ChatActivity onFragmentCreate fire exactly once per
-  open (outgoing only). Self, Saved Messages, and service accounts (777000 etc.)
-  are never logged.
+## What was fixed
+4 compile errors in patch 96's generated Java (EXPECTED_TOTAL stays 11):
+1. NekoSettingsActivity: dropped `LocaleController.` qualifier (file has static import of getString).
+2. UmbraViewHistoryActivity: `setVerticalScrollBarEnabled` (capital B).
+3. UmbraViewHistoryActivity: added `isEnabled` override (abstract in SelectionAdapter).
+4. UmbraViewHistoryActivity: `new UserCell(context, 0, 0, false)` (no single-arg ctor).
 
-## How to use
-1. Open the Umbra settings menu (the "Настройки Umbra" hub).
-2. Tap "View History" / "История просмотров".
-3. The list shows every peer you've opened, newest first.
-4. Tap a row to reopen the peer. Public peers re-resolve by @username if the
-   cache was evicted. Private peers with no cache show an "archive card" and
-   don't crash.
-5. "Clear History" / "Очистить историю" wipes the log.
+## G2 CI compile-gate (v8.5)
+Added an early `compileReleaseJavaWithJavac` step before the full build. A COMPILE-FAIL
+makes the job red but does NOT burn the §7 counter. Only post-compile build/sign/deliver
+reds count toward §7.
 
-## Privacy
-The log is local only (no server sync). It's designed so it can later be placed
-behind App Lock (not wired in this patch).
+## G1 local verification
+No Android SDK in the sandbox (per AGENTS.md §4). Per spec G1 fallback: verified all
+imports resolve + all constructor/method signatures match by grep. 14/14 checks PASS.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
 
-versionCode bumped 1255 -> 1256. No git tags. Forward commit only.
+Forward commit only. No git tags.

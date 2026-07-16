@@ -370,7 +370,7 @@ public class UmbraViewHistoryActivity extends BaseFragment {
 
         RecyclerListView listView = new RecyclerListView(context);
         listView.setLayoutManager(new LinearLayoutManager(context, LinearLayoutManager.VERTICAL, false));
-        listView.setVerticalScrollbarEnabled(true);
+        listView.setVerticalScrollBarEnabled(true);
         adapter = new ListAdapter(context);
         listView.setAdapter(adapter);
         listView.setOnItemClickListener((view, position) -> {
@@ -463,6 +463,11 @@ public class UmbraViewHistoryActivity extends BaseFragment {
         }
 
         @Override
+        public boolean isEnabled(RecyclerView.ViewHolder holder) {
+            return true;
+        }
+
+        @Override
         public int getItemViewType(int position) {
             return TYPE_ROW;
         }
@@ -479,7 +484,7 @@ public class UmbraViewHistoryActivity extends BaseFragment {
             UmbraViewHistoryStore.Record r = null;
             // We render a UserCell-style row. For cache-miss (archive card) we use a
             // simple ArchiveCardView (name + type + faded avatar placeholder).
-            v = new UserCell(context);
+            v = new UserCell(context, 0, 0, false);
             return new RecyclerView.ViewHolder(v) {};
         }
 
@@ -627,7 +632,7 @@ new_bind = (
     '                        textCell.setTextAndIcon("Работа в фоне", R.drawable.msg_permissions_solar, true);\n'
     '                        umbraBgBound = true;\n'
     '                    } else if (position == viewHistoryRow) {\n'
-    '                        textCell.setTextAndIcon(LocaleController.getString("UmbraViewHistory", R.string.UmbraViewHistory), R.drawable.msg_recent_solar, true);'
+    '                        textCell.setTextAndIcon(getString(R.string.UmbraViewHistory), R.drawable.msg_recent_solar, true);'
 )
 s = replace_exact(s, old_bind, new_bind, 1, "NekoSettingsActivity onBindViewHolder", chg)
 

@@ -1,65 +1,17 @@
-# REPORT — Umbra PATCH 96: Peer View History
+# REPORT — Umbra PATCH 96: Peer View History (compile fix + G2 gate)
 
-## What this patch adds
-A LOCAL, CLIENT-ONLY log of peers the user has OPENED (outgoing only): users,
-groups and channels shown MIXED in one list. No server sync. "Who viewed me"
-is impossible client-side and is OUT OF SCOPE.
+## What changed in this commit
+- Fixed 4 compile errors in patch 96's generated Java (EXPECTED_TOTAL stays 11):
+  1. NekoSettingsActivity: `LocaleController.getString(...)` → `getString(R.string.UmbraViewHistory)` (file has static import of getString only).
+  2. UmbraViewHistoryActivity: `setVerticalScrollbarEnabled` → `setVerticalScrollBarEnabled` (capital B).
+  3. UmbraViewHistoryActivity: added `@Override isEnabled(RecyclerView.ViewHolder)` to ListAdapter (abstract method from SelectionAdapter).
+  4. UmbraViewHistoryActivity: `new UserCell(context)` → `new UserCell(context, 0, 0, false)` (no single-arg ctor).
+- Installed G2 CI compile-gate (v8.5): an early `TMessagesProj:compileReleaseJavaWithJavac` step BEFORE the full build. A COMPILE-FAIL makes the job red but does NOT increment the §7 counter (the increment step is gated on `steps.compile-gate.outcome == 'success'`).
 
-## Changed files
-- NEW  TMessagesProj/src/main/java/org/telegram/umbra/UmbraViewHistoryStore.java
-       SharedPreferences + SerializedData + Base64 store (reuses
-       BackButtonMenuRecent pattern), keyed per account, up to 200 records.
-       API: upsert / getAll / clear / logPeerOpen (shared hook helper).
-- NEW  TMessagesProj/src/main/java/org/telegram/umbra/UmbraViewHistoryActivity.java
-       BaseFragment full-screen list (RecyclerListView + UserCell adapter).
-       Mixed types, newest-first. Tap reopens (cache hit -> ProfileActivity;
-       cache miss + username -> openByUserName network resolve; private
-       no-cache -> archive card, non-navigating). "Clear History" action.
-- EDIT TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
-       2 edits: logPeerOpen hook after getUser(userId) + after getChat(chatId).
-- EDIT TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
-       1 edit: logPeerOpen hook after chatId/userId read in onFragmentCreate.
-- EDIT TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoSettingsActivity.java
-       5 edits: viewHistoryRow field + updateRows + onItemClick + onBindViewHolder + getItemViewType.
-- EDIT TMessagesProj/src/main/res/values/strings_nax.xml
-       1 edit: 5 new strings (UmbraViewHistory, UmbraClearHistory, UmbraClearHistoryAlert, UmbraViewHistoryEmpty, UmbraPeerUnavailable).
-- EDIT TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml
-       1 edit: 5 new strings (RU).
-- EDIT TMessagesProj/build.gradle
-       1 edit: verCode 1255 -> 1256.
-- EDIT patches/rebrand/apply_all.sh
-       1 edit: 96_peer_view_history added as the last step.
-- NEW  patches/rebrand/96_peer_view_history.py
-       The patch itself (EXPECTED_EDITS=11, EXPECTED_NEW_FILES=2, hard-asserted).
-
-## How it works
-- On opening a user profile, group screen, or channel screen (ProfileActivity
-  OR ChatActivity onFragmentCreate), UmbraViewHistoryStore.logPeerOpen is called.
-- Exclusion guards (BEFORE upsert): self (isUserSelf), Saved Messages (==),
-  service accounts (isService: 777000/42777/333000), reply bot (isReplyUser).
-- Dedup by (type, peerId): update fields + set lastSeen + move to top.
-- Cap 200 records: trim oldest beyond.
-- Async save (Utilities.globalQueue, like BackButtonMenuRecent).
-- The "View History" row in NekoSettingsActivity opens UmbraViewHistoryActivity.
-- Tap: cache hit -> ProfileActivity.of(dialogId); cache miss + username ->
-  getMessagesController().openByUserName(username, this, 0); private no-cache ->
-  archive card (non-navigating, brief toast "Peer unavailable").
-- "Clear History" action -> confirm dialog -> store.clear() -> refresh.
+## G1 verification (local, pre-push)
+- No Android SDK in this sandbox (per AGENTS.md §4). Per spec G1 fallback: verified every import resolves + every constructor/method signature matches by grep against the apply-time tree (base 749ca56 + patches 1..96). All 14 checks PASS.
 
 ## Commit & CI
 - Commit: (filled at enrich time)
 - CI run: (filled at enrich time)
-- No git tags. Forward commit only (D3). PAT never inlined.
-
-## Acceptance criteria
-[ ] Opening a user profile OR user chat logs one "user" record.
-[ ] Opening a group (profile OR chat) logs one "group" record.
-[ ] Opening a channel (profile OR chat) logs one "channel" record.
-[ ] All three types appear MIXED in one list, newest first.
-[ ] Opening chat then profile of the same peer yields ONE deduped row.
-[ ] Tap on a cached peer opens it fully.
-[ ] Tap on a public peer whose cache was evicted RE-RESOLVES by @username.
-[ ] Tap on a private peer with no cache shows an archive card, never crashes.
-[ ] Dedup works; newest on top; 200-record cap enforced.
-[ ] "Clear History" empties the log.
-[ ] Self / Saved Messages / service accounts (777000/42777/333000) never logged.
+- Forward commit only (D3). No git tags. PAT never inlined.

@@ -495,7 +495,35 @@ jobs:
           keytool -list -v -keystore TMessagesProj/release.keystore \
             -storepass "$KS_PASS" -alias "$KS_ALIAS" | grep -i "SHA256:"
 
+      - name: Umbra G2 compile-gate (compile-only, outside §7 ceiling)
+        # v8.5 G2: run a Java compile-only task BEFORE the full build. If this fails
+        # (COMPILE-FAIL class), the job goes red but the §7 counter is NOT incremented
+        # (the increment step checks steps.compile-gate.outcome == 'success'). Only
+        # post-compile build/sign/deliver reds count toward §7. This prevents a compile
+        # typo from burning the §7 ceiling. NO continue-on-error: a compile failure
+        # makes the job red (all subsequent steps with default if: success() are skipped).
+        # The §7 increment step (if: failure() && steps.compile-gate.outcome == 'success')
+        # is also skipped because the outcome is 'failure', not 'success'.
+        id: compile-gate
+        working-directory: extera-src
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: "8"
+        run: |
+          export PATH=/usr/bin:$PATH
+          chmod +x ./gradlew
+          echo "::group::G2 compile-gate: TMessagesProj:compileReleaseJavaWithJavac"
+          ./gradlew TMessagesProj:compileReleaseJavaWithJavac --no-daemon --max-workers=8 --stacktrace
+          G2_RC=$?
+          echo "::endgroup::"
+          if [ "$G2_RC" -ne 0 ]; then
+            echo "::error::G2 COMPILE-FAIL: compileReleaseJavaWithJavac failed (rc=$G2_RC). This is class COMPILE-FAIL — the §7 counter will NOT be incremented. Fix the compile errors before pushing again."
+            exit 1
+          fi
+          echo "G2 COMPILE-GATE: PASS — Java compiles clean. Proceeding to full build."
+
       - name: Build arm64-v8a release
+        # G2: skip the full build if the compile-gate already failed (saves ~4 min).
+        if: steps.compile-gate.outcome == 'success'
         id: build
         env:
           NATIVE_TARGET: ${{ github.event.inputs.abi == 'both' && '' || github.event.inputs.abi || 'arm64-v8a' }}
@@ -1028,7 +1056,9 @@ jobs:
         # The gate step (early in the job) reads this counter; the Pack step resets it
         # to 0 on green. Diagnostic-on-failure only: this step never runs on green, so
         # no counter/terminal noise on a passing build.
-        if: failure()
+        # G2 (v8.5): a COMPILE-FAIL (compile-gate step failed) MUST NOT increment the
+        # counter. Only post-compile build/sign/deliver reds count toward §7.
+        if: failure() && steps.compile-gate.outcome == 'success'
         env:
           UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
         run: |
