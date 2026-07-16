@@ -969,7 +969,7 @@ jobs:
 
           # --- H5/D2: ci_gate_proof.txt — extract REAL step conditions, not self-referential greps.
           # The guard evidence must be actual YAML `if:` lines from real steps, NOT grep commands.
-          # We use awk to find the Build step and the §7-increment step, then print their `if:` lines.
+          # We use awk to find the Build step and the increment step, then print their `if:` lines.
           {
             echo "=== ci_gate_proof.txt (H5: compile-gate wiring) ==="
             echo "--- extracted from .github/workflows/build.yml ---"
@@ -987,9 +987,10 @@ jobs:
             # Find the Build step and print its `if:` line. The Build step is named "Build arm64-v8a release".
             awk '/- name: Build arm64-v8a release/{p=1} p && /^[[:space:]]*if:/{print; exit}' .github/workflows/build.yml
             echo
-            echo "=== §7 increment guard (real YAML if: line on the §7 increment step) ==="
-            # Find the §7 increment step and print its `if:` line.
-            awk '/- name: Umbra §7 increment red-run counter/{p=1} p && /^[[:space:]]*if:/{print; exit}' .github/workflows/build.yml
+            echo "=== increment guard (real YAML if: line on the red-run counter increment step) ==="
+            # Find the increment step (name contains "increment red-run counter") and print its `if:` line.
+            # Avoid non-ASCII in the awk pattern for portability.
+            awk '/increment red-run counter/{p=1} p && /^[[:space:]]*if:/{print; exit}' .github/workflows/build.yml
           } > "$BUNDLE_DIR/proof/ci_gate_proof.txt" 2>&1
           if [ ! -s "$BUNDLE_DIR/proof/ci_gate_proof.txt" ]; then
             echo "ERROR: ci_gate_proof.txt is empty"; exit 1
