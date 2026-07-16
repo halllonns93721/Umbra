@@ -339,5 +339,18 @@ timeout-minutes: 30
 EOF
 run_fixture "D2-guard-is-comment-line" "$TMPDIR/y"
 
+# (z) F7a 3-digit regression: a 3-digit patch (100) that IS referenced in apply_all.sh
+#     must NOT be flagged orphan. Base tree apply_all.sh has no 3-digit refs, so add one.
+make_base_tree "$TMPDIR/z"
+echo "# 3-digit referenced patch" > "$TMPDIR/z/patches/100_test_patch.py"
+# Add 100 to apply_all.sh so it IS referenced.
+echo '  100_test_patch \' >> "$TMPDIR/z/patches/apply_all.sh"
+run_fixture "F7a-3digit-referenced-not-orphan" "$TMPDIR/z" "true"
+
+# (aa) F7a 3-digit orphan: a 3-digit patch (101) that is NOT referenced → AUDIT FAIL.
+make_base_tree "$TMPDIR/aa"
+echo "# 3-digit orphan patch" > "$TMPDIR/aa/patches/101_orphan_patch.py"
+run_fixture "F7a-3digit-orphan-flagged" "$TMPDIR/aa"
+
 echo; echo "SELF-TEST RESULTS: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1

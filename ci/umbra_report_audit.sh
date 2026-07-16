@@ -270,7 +270,7 @@ echo "$RESOLVED_LINE" | grep -qE 'umbra_deliverables/[0-9]+/' \
 
 # F7a: NO ORPHAN PATCHES — every packed patches/NN_*.py must be referenced by apply_all.sh.
 if [ -f patches/apply_all.sh ]; then
-    REFERENCED="$(grep -oE '\b[0-9]{2}_[a-zA-Z_]+' patches/apply_all.sh 2>/dev/null | sed 's/_.*//' | sort -u || true)"
+    REFERENCED="$(grep -oE '\b[0-9]+_[a-zA-Z_]+' patches/apply_all.sh 2>/dev/null | sed 's/_.*//' | sort -u || true)"
     for pypath in patches/[0-9]*_*.py; do
         [ -e "$pypath" ] || continue
         nn="$(basename "$pypath" | sed 's/_.*//')"
