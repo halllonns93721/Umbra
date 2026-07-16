@@ -1,13 +1,12 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — PATCH 101: single working fingerprint button, no auto-launch.
+Done — PATCH 102: fix fingerprint button (visible + correct id + retryable).
 
 ## What changed
-- Removed auto-launch (tryBiometric call from onResume).
-- Wired the right-of-"0" button (R.id.passcode_btn_fingerprint) to our tryBiometric().
-- Hidden the left-of-input fingerprintImage via view-tree traversal.
-- ZERO edits to PasscodeView or LaunchActivity.
+- hideLeftFingerprintIcon: skip ImageView if parent is PasscodeButton (fixes invisible button).
+- Button resolution: numbersFrameLayout getTag()==10 (fixes wrong id — ids[] is swapped).
+- tryBiometric: biometricTried → promptActive (allows retry after cancel/error).
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
-Forward commit only. verCode 1261. Device-test-ready.
+Forward commit only. verCode 1262. Device-test-ready.

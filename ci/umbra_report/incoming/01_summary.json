@@ -1,6 +1,6 @@
 {
-  "patch_number": 101,
-  "patch_name": "101_umbra_gate_single_fingerprint",
+  "patch_number": 102,
+  "patch_name": "102_umbra_gate_fix_fingerprint_button",
   "phase": "infra_v8.6_runner_only_compile",
   "commit": "<fill at enrich time>",
   "commit_short": "<fill at enrich time>",

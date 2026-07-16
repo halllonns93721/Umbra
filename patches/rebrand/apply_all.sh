@@ -51,6 +51,7 @@ for step in \
   99_umbra_view_history_gate_fragment \
   100_umbra_gate_biometric_fullscreen \
   101_umbra_gate_single_fingerprint \
+  102_umbra_gate_fix_fingerprint_button \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then

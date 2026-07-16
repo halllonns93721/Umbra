@@ -1,9 +1,12 @@
-# REPORT — Umbra PATCH 101: Single fingerprint button, no auto-launch
+# REPORT — Umbra PATCH 102: Fix fingerprint button (visible + correct id + retryable)
 
-## Fix (from patch 100 device test)
-  (1) TWO dead stock fingerprint icons → hide the left-of-input one, keep right-of-"0".
-  (2) Auto-launch biometric → removed; biometric fires only on button tap.
-  (3) The right-of-"0" button is rewired to our tryBiometric() via findViewById.
+## Fix (from patch 101 device test)
+  (A) Button invisible: hideLeftFingerprintIcon hid the PasscodeButton's inner ImageView.
+      Fix: skip ImageView if parent instanceof PasscodeView.PasscodeButton.
+  (B) Tapping does nothing: ids[] is SWAPPED — fingerprint has R.id.passcode_btn_backspace.
+      Fix: resolve via numbersFrameLayout.getChildAt(i) where getTag()==10.
+  (C) No retry: biometricTried one-shot guard blocked retry.
+      Fix: replace with promptActive (set before authenticate, reset on error/success).
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
