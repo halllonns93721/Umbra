@@ -325,5 +325,19 @@ timeout-minutes: 30
 EOF
 run_fixture "D2-both-guards-real-if" "$TMPDIR/x" "true"
 
+# (y) D2: ci_gate_proof.txt whose guard evidence is a COMMENT line (starts with #)
+# containing the outcome string => checkH5 must FAIL (the guard is not a real if: line).
+make_base_tree "$TMPDIR/y"
+cat > "$TMPDIR/y/proof/ci_gate_proof.txt" <<'EOF'
+id: compile-gate
+timeout-minutes: 30
+--no-daemon
+=== Build step guard ===
+        if: steps.compile-gate.outcome == 'success'
+=== increment guard ===
+# steps.compile-gate.outcome == 'success'). §7 counts only post-compile
+EOF
+run_fixture "D2-guard-is-comment-line" "$TMPDIR/y"
+
 echo; echo "SELF-TEST RESULTS: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1

@@ -1,24 +1,35 @@
-# REPORT — Umbra INFRA v8.6.1: enforcement fidelity fixes (D1/D2/D3)
+# REPORT — Umbra INFRA v8.6.1 fix: ci_gate_proof guard extraction (D2 generator bug)
 
-## What changed
-Three enforcement-fidelity fixes found in the #161 (f7b50bb) bundle. No contract-semantics change.
+## Root cause (confirmed from #169 runner audit_result.txt)
+checkH5/D2 FAILED because the ci_gate_proof.txt generator used awk to find the
+"increment red-run counter" step, but the awk pattern matched a COMMENT line
+containing that text (inside the ci_gate_proof generation block itself), then
+captured the wrong if: line. checkH5 is CORRECT — do NOT weaken it.
 
-- D1 (H4 proof-layer): source_grep.txt no longer labels a section "MUST be EMPTY" when it is routinely non-empty on green. Removed-symbols checks now list a symbol ONLY if it is a DANGLING ref (used ≥1 AND defined 0). Legitimate symbols (openUmbraLockScreenCallPerm) appear in an INFORMATIONAL section. Audit checkH4b rejects non-empty MUST-be-EMPTY sections.
-- D2 (H5 anti-self-reference): ci_gate_proof.txt guards are now captured by awk locating the real YAML steps (Build, §7-increment) and printing their `if:` lines — NOT grep commands. checkH5 rejects guard evidence that isn't a real `if:` line or contains grep/head/awk.
-- D3 (H2 flavored-compile): the dead Afat/Debug flavor-discovery loop is replaced with build-type-based resolution. NagramX has NO product flavors — the release compile IS the shipped-flavor compile. FAIL LOUDLY as COMPILE-GATE MISCONFIG if the buildType can't be resolved. RESOLVED_TASK recorded in ci_gate_proof.txt.
-- Cheap wins: runner_pack_step_log header v8.4→v8.6.1; COMPILE-FAIL diagnostic tails the real javac log.
+## Fix (the ONLY functional change)
+Replaced the awk-based guard extraction with anchored grep that matches ONLY
+real YAML if: keys with the specific condition:
+  BUILD guard: grep -nE "^\s*if:\s*steps\.compile-gate\.outcome\s*==\s*'success'"
+  §7 guard:    grep -nE "^\s*if:\s*failure\(\)\s*&&\s*steps\.compile-gate\.outcome\s*==\s*'success'"
+The ^\s*if: anchor guarantees comments (#) and grep/awk command lines are never captured.
 
-## RECON finding (D3)
-NagramX build.gradle has NO productFlavors block — only buildTypes (debug/staging/release). The build runs `TMessagesProj:assembleRelease`, so `compileReleaseJavaWithJavac` IS the correct shipped-flavor compile. The D3 premise ("shipped flavor is Afat") was wrong for this codebase; the real issue was the dead flavor-discovery loop. Fixed by replacing it with build-type resolution + FAIL-LOUD misconfig guard.
+## Observability
+Added "Upload report bundle on AUDIT FAIL" step: if the Pack step fails (audit
+or self-test), uploads build_reports/ as a CI artifact (raw bytes — no log masking).
 
-## Files changed (INFRA only)
-- .github/workflows/build.yml — D1 source_grep rework + D2 ci_gate_proof real-if + D3 build-type resolution + cheap wins
-- ci/umbra_report_audit.sh — checkH4b (D1) + checkH5 hardening (D2) + RESOLVED_TASK (D3)
-- ci/umbra_report_audit_selftest.sh — 4 new fixtures (24/24 pass)
-- ci/UMBRA_REPORT_SPEC.md — v8.6.1 note
-- AGENTS.md — UNTOUCHED (byte-identical to v8.6 canon, sha256 2d274f81...)
+## Pre-push gate
+Tested the real extraction against the actual .github/workflows/build.yml:
+  BUILD: 558:        if: steps.compile-gate.outcome == 'success'
+  INC:   1146:        if: failure() && steps.compile-gate.outcome == 'success'
+Both start with if: ✓ (not # or grep).
 
-## Commit & CI
-- Commit: (filled at enrich time)
-- CI run: (filled at enrich time)
-- Forward commit only (D3). No git tags. PAT never inlined.
+## Self-test
+25/25 fixtures pass (24 + new D2-guard-is-comment-line fixture).
+
+## Confirmed already-good (not touched)
+- D1: source_grep.txt DANGLING-ref detection + INFORMATIONAL section — correct.
+- D3: compileReleaseJavaWithJavac IS the correct shipped compile task (no flavors).
+
+Commit: (filled at enrich time)
+CI run: (filled at enrich time)
+Forward commit only (D3). No git tags. PAT never inlined.

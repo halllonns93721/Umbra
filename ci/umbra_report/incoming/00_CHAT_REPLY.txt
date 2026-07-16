@@ -1,23 +1,23 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — INFRA v8.6.1 (D1/D2/D3 enforcement fidelity fixes).
+Done — INFRA v8.6.1 fix: ci_gate_proof guard extraction (D2 generator bug).
 
-## What changed
-- D1: source_grep.txt no longer lies. MUST-be-EMPTY sections are empty on green; legitimate symbols (openUmbraLockScreenCallPerm) moved to INFORMATIONAL. checkH4b rejects non-empty MUST-be-EMPTY.
-- D2: ci_gate_proof.txt guards are real YAML `if:` lines (via awk), not grep commands. checkH5 rejects grep/head/awk self-reference.
-- D3: dead Afat/Debug flavor loop replaced with build-type resolution. NagramX has NO product flavors — compileReleaseJavaWithJavac IS correct. FAIL LOUDLY on misconfig. RESOLVED_TASK recorded.
-- Cheap wins: runner_pack header v8.6.1; javac log tail on COMPILE-FAIL.
+## Root cause
+The awk-based guard extraction matched a COMMENT line containing "increment
+red-run counter" (inside the ci_gate_proof generation block itself), then
+captured the wrong if: line. checkH5 correctly rejected it.
 
-## RECON finding (D3)
-NagramX build.gradle has NO productFlavors — only buildTypes. The "shipped flavor is Afat" premise was wrong; the real issue was the dead discovery loop. Fixed with build-type resolution + FAIL-LOUD guard.
+## Fix
+Replaced awk with anchored grep: ^\s*if:\s*steps\.compile-gate\.outcome\s*==\s*'success'
+The ^\s*if: anchor guarantees comments and command lines are never captured.
+Pre-push gate confirmed both guards are real if: lines (558 + 1146).
+
+## Observability
+Added "Upload report bundle on AUDIT FAIL" step — raw bytes, no log masking.
 
 ## Self-test
-24/24 fixtures pass (20 + D1-nonempty + D1-dangling + D2-grep-command + D2-real-if).
-
-## AGENTS.md
-UNTOUCHED — byte-identical to v8.6 canon (sha256 2d274f81...).
+25/25 pass (including new D2-guard-is-comment-line fixture).
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
-
-Forward commit only. No git tags. INFRA only — no app source/patches/signing/build.gradle touched.
+Forward commit only. No git tags. INFRA only.

@@ -190,3 +190,9 @@ If the buildType cannot be resolved, FAIL LOUDLY as COMPILE-GATE MISCONFIG (neve
 a substitute). The RESOLVED task name is recorded in ci_gate_proof.txt (`resolved_task = ...`).
 Anti-hang preserved exactly: step `timeout-minutes: 30`, shell `timeout 25m`, `--no-daemon
 -Dorg.gradle.daemon=false`, job `timeout-minutes: 60`.
+
+### TODO (deferred to a later change): AUDIT-MISCONFIG reclassification
+Currently, an audit-script failure (e.g. checkH5 false-firing due to a generator bug) counts
+as a §7 red. A future change should reclassify audit-script failures as `AUDIT-MISCONFIG`
+(outside the §7 ceiling, like `COMPILE-FAIL`), so that a proof-generator bug does not burn
+the §7 ceiling. This is noted here as a TODO — do NOT implement in this commit.
