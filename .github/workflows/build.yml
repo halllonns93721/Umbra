@@ -844,12 +844,29 @@ jobs:
             echo "=== source grep — PATCH_MAX labels (from the patch file) ==="
             grep -E "replace_exact.*label|Task|FAIL\[|edits applied" "patches/rebrand/${PATCH_MAX}.py" 2>&1 | head -20
             echo
-            echo "=== regression grep (MUST be EMPTY) ==="
-            echo "--- removed-symbols check (should show EMPTY) ---"
-            grep -rn "rowAppLock\|rowInstantLock\|UmbraLock\|UmbraAppLock\|UmbraInstantLock" extera-src/TMessagesProj/src/main/java/ extera-src/TMessagesProj/src/main/res/values/strings_nax.xml extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml 2>/dev/null | grep -v "${PATCH_MAX}\|__pycache__" || echo "(EMPTY — correct)"
+            echo "=== regression grep — DANGLING-ref detection (H4/D1) ==="
+            echo "--- removed-symbols check (MUST be EMPTY: these symbols were removed by patch 93) ---"
+            DANGLING_FOUND=0
+            for sym in rowAppLock rowInstantLock UmbraAppLock UmbraInstantLock; do
+              USES=$(grep -rn "$sym" extera-src/TMessagesProj/src/main/java/ extera-src/TMessagesProj/src/main/res/values/strings_nax.xml extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml 2>/dev/null | grep -v "${PATCH_MAX}\|__pycache__" | wc -l)
+              if [ "$USES" -gt 0 ]; then
+                echo "DANGLING: $sym appears $USES time(s) but was removed by patch 93"
+                DANGLING_FOUND=1
+              fi
+            done
+            [ "$DANGLING_FOUND" -eq 0 ] && echo "(EMPTY — correct)"
             echo
-            echo "--- brand leftover check (should show EMPTY) ---"
-            grep -rn "Настройках N" extera-src/TMessagesProj/src/main/res/ 2>/dev/null || echo "(EMPTY — correct)"
+            echo "--- brand leftover check (MUST be EMPTY: rebranded by patch 94) ---"
+            BRAND=$(grep -rn "Настройках N" extera-src/TMessagesProj/src/main/res/ 2>/dev/null | wc -l)
+            if [ "$BRAND" -gt 0 ]; then
+              grep -rn "Настройках N" extera-src/TMessagesProj/src/main/res/ 2>/dev/null
+            else
+              echo "(EMPTY — correct)"
+            fi
+            echo
+            echo "=== INFORMATIONAL: legitimately-defined-and-used Umbra symbols (NOT a regression) ==="
+            echo "--- openUmbraLockScreenCallPerm (defined + used = fine; shown for transparency) ---"
+            grep -rn "openUmbraLockScreenCallPerm" extera-src/TMessagesProj/src/main/java/ 2>/dev/null | head -5 || echo "(not present)"
             echo
             echo "=== manifest grep ==="
             grep -nE "POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|FOREGROUND_SERVICE_DATA_SYNC|<queries>|com.transsion|UmbraBootReceiver|foregroundServiceType|USE_FULL_SCREEN_INTENT|REQUEST_IGNORE_BATTERY" extera-src/TMessagesProj/src/main/AndroidManifest.xml 2>&1
@@ -912,7 +929,7 @@ jobs:
 
           # --- runner_pack_step_log.txt (F4: Resolved APK points at the DELIVERED file) ---
           {
-            echo "=== Pack step runner log (v8.4) ==="
+            echo "=== Pack step runner log (v8.6.1) ==="
             echo "whoami: $(whoami)"
             echo "HOME: $HOME"
             echo "UMBRA_DELIVERABLES_DIR: $UMBRA_DELIVERABLES_DIR"

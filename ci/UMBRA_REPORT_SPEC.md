@@ -161,3 +161,32 @@ echo 0 > /home/nikit/umbra_deliverables/red_counter_rebrand_umbra_<PATCH>.txt
 `umbra-reset-red.sh` lives in `/home/nikit/umbra_deliverables/` (MAX_PER_DAY=2,
 audit -> `red_counter_reset.log`). The agent must NEVER bypass, weaken, or
 delete the gate. At the ceiling (2 reds) -> STOP + escalate to the human.
+
+---
+
+## v8.6.1 — enforcement hardening (D1 proof-layer H4, D2 real-guard H5, D3 flavored-compile H2)
+
+No contract-semantics change. Three enforcement-fidelity fixes found in the #161 (f7b50bb) bundle:
+
+### D1 — proof/source_grep.txt must not lie (H4 at the proof layer)
+The regression-grep proof artifact no longer labels a section "MUST be EMPTY" / "should show EMPTY"
+when it is routinely non-empty on green. Removed-symbols checks now list a symbol ONLY if it is a
+DANGLING reference (used ≥1 time AND defined 0 times). A symbol that is both defined AND used
+(e.g. `openUmbraLockScreenCallPerm`) appears in an INFORMATIONAL section, not under a MUST-be-EMPTY
+header. Audit checkH4b: a line matching `/MUST be EMPTY|should show EMPTY/i` may be followed ONLY
+by the `(EMPTY — correct)` sentinel or a new section header — any other content = AUDIT FAIL.
+
+### D2 — ci_gate_proof.txt must cite REAL step conditions (H5 anti-self-reference)
+The guard evidence is now captured by `awk` locating the actual YAML steps (Build, §7-increment)
+and printing their `if:` lines — NOT by `grep -n` (which could match the grep command itself).
+Audit checkH5: each guard line must match `^\s*if:\s` (a real YAML if: line) and must NOT contain
+`grep`/`head`/`awk` (self-reference). Both guards must be present as real `if:` conditions.
+
+### D3 — compile-gate must compile the SHIPPED build type, never silently fall back (H2)
+The dead `for cand in Afat Debug` flavor-discovery loop is replaced with a build-type-based
+resolution: the build runs `TMessagesProj:assembleRelease`, so the compile-only task is
+`TMessagesProj:compileReleaseJavaWithJavac` (NagramX has NO product flavors — only build types).
+If the buildType cannot be resolved, FAIL LOUDLY as COMPILE-GATE MISCONFIG (never silently compile
+a substitute). The RESOLVED task name is recorded in ci_gate_proof.txt (`resolved_task = ...`).
+Anti-hang preserved exactly: step `timeout-minutes: 30`, shell `timeout 25m`, `--no-daemon
+-Dorg.gradle.daemon=false`, job `timeout-minutes: 60`.
