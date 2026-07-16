@@ -1,7 +1,7 @@
 {
-  "patch_number": 96,
-  "patch_name": "96_peer_view_history",
-  "phase": "infra_v8.4_fatal_audit_gate",
+  "patch_number": 97,
+  "patch_name": "97_umbra_view_history_lock",
+  "phase": "infra_v8.6_runner_only_compile",
   "commit": "<fill at enrich time>",
   "commit_short": "<fill at enrich time>",
   "branch": "rebrand/umbra",
