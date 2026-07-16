@@ -73,5 +73,72 @@ proof/apply_all_diff.txt
 proof/source_grep.txt
 proof/post_apply_code_regions.txt
 proof/runner_pack_step_log.txt
+proof/audit_result.txt
+proof/audit_selftest.txt
 proof/task-artifacts/*   (when a task produces one, e.g. drawer_recon.txt)
 ```
+
+---
+
+## v8.5 Delta (G1–G3) — ACTIVE
+
+Appended on top of v8.1–v8.4. The v8.4 checks (1–14) and schema (§3.2) are
+unchanged. v8.5 adds three discipline gates that close the "compile error ->
+§7 ceiling burn" loophole exposed by patch 96 runs #158/#159.
+
+### G1 — Flavored LOCAL compile before ANY Java push
+
+The coding-agent sandbox lacks a full Android SDK, but it CAN run a flavored
+javac compile to catch symbol/constructor errors before pushing:
+
+```
+cd extera-src && ./gradlew TMessagesProj:compile<Flavor>DebugJavaWithJavac --no-daemon
+```
+
+Candidate flavors: `Afat` / `Debug` (read from the tree). The agent MUST run
+this (or the compile-gate G2 below) before every push that touches `.java`
+files. Never push non-compiling Java. If the local compile is unavailable
+(sandbox limitation), the agent MUST at minimum verify every import resolves
+and every constructor signature matches by grep against the cloned source tree.
+
+### G2 — CI compile-gate OUTSIDE the §7 ceiling
+
+A compile failure (`compileReleaseJavaWithJavac` / `compile<Flavor>DebugJavaWithJavac`)
+is class **`COMPILE-FAIL`**: it produces a red job + an artifact, but it MUST
+NOT increment the §7 red counter. The §7 counter counts only POST-COMPILE
+build/sign/deliver reds (signing, APK production, audit, delivery). This
+prevents a compile typo from burning the §7 ceiling.
+
+Implementation (workflow): the `if: failure()` counter-increment step must
+skip when the failing step is the compile step. (Not yet wired in the v8.4
+workflow — this is the v8.5 infra delta to implement.)
+
+### G3 — §7 counter integrity (runner-owned, human-only reset)
+
+The §7 red counter lives at
+`/home/nikit/umbra_deliverables/red_counter_<branch>_<PATCH>.txt` on the WSL
+runner. The coding agent CANNOT see, read, or reset it (the sandbox cannot
+access `/home/nikit`). Reset is HUMAN-ONLY via `umbra-reset-red.sh`:
+
+```bash
+# guardrailed (reason + daily cap + audit log):
+./umbra-reset-red.sh <PATCH> "reason"
+# or manual:
+echo 0 > /home/nikit/umbra_deliverables/red_counter_rebrand_umbra_<PATCH>.txt
+```
+
+`umbra-reset-red.sh` lives in `/home/nikit/umbra_deliverables/`
+(`MAX_PER_DAY=2`, audit log -> `red_counter_reset.log`). The agent must NEVER
+bypass, weaken, or delete the gate. At the ceiling (2 reds) -> STOP +
+escalate to the human.
+
+### §7 counter reset (human only, on WSL)
+
+```bash
+# manual:
+echo 0 > /home/nikit/umbra_deliverables/red_counter_rebrand_umbra_<PATCH>.txt
+# guardrailed (reason + daily cap + audit log):
+./umbra-reset-red.sh <PATCH> "reason"
+```
+`umbra-reset-red.sh` lives in `/home/nikit/umbra_deliverables/` (MAX_PER_DAY=2,
+audit -> `red_counter_reset.log`).
