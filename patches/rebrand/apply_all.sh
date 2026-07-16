@@ -47,6 +47,7 @@ for step in \
   94_passcode_toggle_rebrand \
   96_peer_view_history \
   97_umbra_view_history_lock \
+  98_umbra_view_history_lock_fix \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then

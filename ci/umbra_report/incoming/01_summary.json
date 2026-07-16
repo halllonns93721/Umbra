@@ -1,6 +1,6 @@
 {
-  "patch_number": 97,
-  "patch_name": "97_umbra_view_history_lock",
+  "patch_number": 98,
+  "patch_name": "98_umbra_view_history_lock_fix",
   "phase": "infra_v8.6_runner_only_compile",
   "commit": "<fill at enrich time>",
   "commit_short": "<fill at enrich time>",

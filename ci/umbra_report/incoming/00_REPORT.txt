@@ -1,21 +1,17 @@
-# REPORT — Umbra PATCH 97: App Lock privacy gate for Peer View History
+# REPORT — Umbra PATCH 98: Fix View History lock gate (one-shot local delegate)
 
-## What this patch adds
-Gates the "View History" screen behind the stock Telegram passcode:
-- Settings toggle "Hide View History behind passcode" (default ON when passcode is set).
-- Entry gate: when View History row is tapped AND passcode is set AND toggle ON -> show stock PasscodeView/biometric. Open history Activity ONLY after auth. Cancel -> return. EVERY open.
-- FLAG_SECURE on the history screen: block screenshots + hide recent-apps preview.
-- Fallback: biometric unavailable/fails -> passcode entry (stock behavior).
-- No passcode set OR toggle OFF -> open normally (no gate).
+## Root cause (patch 97 shipped GREEN but feature broken)
+Patch 97 set SharedConfig.appLocked = true + showPasscodeActivity. This locks the
+ENTIRE app and there is NO code path to open UmbraViewHistoryActivity after auth.
+Result: infinite loop — History screen UNREACHABLE while lock is ON.
 
-## Changed files
-- EDIT NekoSettingsActivity.java: 5 edits (viewHistoryLockRow field + updateRows + onItemClick gate + onBindViewHolder TYPE_CHECK + getItemViewType)
-- EDIT UmbraViewHistoryActivity.java: 2 edits (FLAG_SECURE in createView + clear in onFragmentDestroy)
-- EDIT strings_nax.xml (EN): 1 edit (2 new strings: UmbraViewHistoryLock, UmbraViewHistoryLockHint)
-- EDIT strings_nax.xml (RU): 1 edit (2 new strings)
-- EDIT build.gradle: 1 edit (verCode 1256 -> 1257)
-- NEW  patches/rebrand/97_umbra_view_history_lock.py (EXPECTED_EDITS=10)
-- EDIT apply_all.sh (97 LAST)
+## Fix
+Replace the broken gate with a ONE-SHOT PasscodeViewDialog:
+- Create PasscodeViewDialog (Dialog wrapping stock PasscodeView).
+- Set LOCAL delegate: didAcceptedPassword -> dismiss dialog + presentFragment.
+- Cancel/back -> dialog dismisses without opening (stock onBackPressed).
+- Does NOT set SharedConfig.appLocked. Does NOT lock the whole app.
+- Biometric + passcode fallback handled by stock PasscodeView.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)

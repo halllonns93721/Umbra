@@ -1,14 +1,15 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — PATCH 97: App Lock privacy gate for Peer View History.
+Done — PATCH 98: fix the View History lock gate.
 
-## What's new
-- "Hide View History behind passcode" toggle in Umbra settings (default ON when passcode set).
-- Tapping View History requires passcode/biometric EVERY time (no session cache).
-- FLAG_SECURE on the history screen (screenshots blocked, recent-apps preview hidden).
-- Biometric -> passcode fallback (stock behavior).
-- No passcode -> toggle disabled, no gate.
+## What was broken
+Patch 97 locked the ENTIRE app (SharedConfig.appLocked) and never opened the
+History screen after auth — infinite loop, History unreachable.
+
+## Fix
+Replaced with a ONE-SHOT PasscodeViewDialog: local delegate opens the History
+screen on success, dismisses on cancel. Does NOT touch global appLocked.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
-Forward commit only. No git tags. verCode 1257.
+Forward commit only. verCode 1258.

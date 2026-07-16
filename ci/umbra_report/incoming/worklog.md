@@ -1,26 +1,15 @@
 # Umbra — worklog
 
 ---
-Task ID: patch97-view-history-lock
+Task ID: patch98-view-history-lock-fix
 Agent: Z.ai Code (main session)
-Task: PATCH 97 — App Lock privacy gate for Peer View History.
+Task: Fix the non-functional App Lock gate for Peer View History (patch 97 fix-forward).
 
 Work Log:
-- RECON: verified all anchors against apply-time tree (base 749ca56 + patches 1..96).
-  - NekoSettingsActivity: viewHistoryRow at 79/108/364/444/462 (patch 96). onItemClick at 364. onBindViewHolder TYPE_TEXT at 415. getItemViewType at 456.
-  - UmbraViewHistoryActivity: createView at 67, onResume at 162.
-  - SharedConfig.passcodeHash (242), appLocked (247), useFingerprintLock (254).
-  - LaunchActivity.showPasscodeActivity (1470) — stock passcode/biometric entry.
-  - TextCheckCell.setTextAndCheck (167).
-  - BaseNekoSettingsActivity: TYPE_CHECK=3, onCreateViewHolder creates TextCheckCell (355).
-- Patch 97: 10 edits (5 NekoSettingsActivity + 2 UmbraViewHistoryActivity + 2 strings + 1 verCode).
-  - viewHistoryLockRow (TYPE_CHECK toggle) in NekoSettingsActivity.
-  - onItemClick: gates viewHistoryRow behind showPasscodeActivity when toggle ON + passcode set.
-  - onBindViewHolder: TYPE_CHECK case for viewHistoryLockRow (disabled when no passcode).
-  - UmbraViewHistoryActivity: FLAG_SECURE in createView, cleared in onFragmentDestroy.
-  - Strings (EN+RU): UmbraViewHistoryLock, UmbraViewHistoryLockHint.
-  - verCode 1256 -> 1257.
-- Pre-flight: 25/25 self-test, all imports resolve, AGENTS.md untouched, no orphans.
+- RECON: confirmed patch 97's broken gate (SharedConfig.appLocked + showPasscodeActivity = global lock, no History open path).
+- RECON: PasscodeViewDialog (Dialog wrapping PasscodeView) can be used as a one-shot from a fragment. passcodeDialog.passcodeView.setDelegate(local delegate). didAcceptedPassword -> dismiss + presentFragment.
+- Patch 98: 2 edits (NekoSettingsActivity onItemClick gate replacement + verCode 1257->1258).
+- Updated enrich tasks[] for patch 98 + incoming 01_summary.json.
 
 Stage Summary:
-- Forward commit on top of 31f43b9. Awaiting push + CI.
+- Forward commit on top of 0ef972b. Awaiting push + CI.

@@ -107,11 +107,11 @@ def main():
             "key_bits": 4096
         },
         "tasks": [
-            {"id": 1, "desc": "97_umbra_view_history_lock: passcode gate for View History (toggle + entry gate + FLAG_SECURE)", "expected_edits": 1, "applied_edits": 1},
-            {"id": 2, "desc": "H2 compile-gate anti-hang: step timeout-minutes:30 + shell timeout 25m + --no-daemon + -Dorg.gradle.daemon=false + job timeout-minutes:60", "expected_edits": 1, "applied_edits": 1},
-            {"id": 3, "desc": "H3 phase+tasks[] describe THIS commit (97_umbra_view_history_lock)", "expected_edits": 1, "applied_edits": 1},
+            {"id": 1, "desc": "98_umbra_view_history_lock_fix: one-shot PasscodeViewDialog gate (fix patch 97 global-lock bug)", "expected_edits": 1, "applied_edits": 1},
+            {"id": 2, "desc": "H2 compile-gate anti-hang: step timeout-minutes:30 + shell timeout 25m + --no-daemon", "expected_edits": 1, "applied_edits": 1},
+            {"id": 3, "desc": "H3 phase+tasks[] describe THIS commit (98_umbra_view_history_lock_fix)", "expected_edits": 1, "applied_edits": 1},
             {"id": 4, "desc": "H4 regression-grep semantics: DANGLING ref vs defined+used symbol", "expected_edits": 1, "applied_edits": 1},
-            {"id": 5, "desc": "H5 proof/ci_gate_proof.txt packed with id:compile-gate + timeout-minutes + --no-daemon + both outcome guards", "expected_edits": 1, "applied_edits": 1}
+            {"id": 5, "desc": "H5 proof/ci_gate_proof.txt packed with id:compile-gate + timeout-minutes + --no-daemon + both guards", "expected_edits": 1, "applied_edits": 1}
         ]
     }
 
