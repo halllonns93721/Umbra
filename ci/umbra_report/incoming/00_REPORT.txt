@@ -1,34 +1,21 @@
-# REPORT — Umbra INFRA v8.6.1 fix: ci_gate_proof guard extraction (D2 generator bug)
+# REPORT — Umbra PATCH 97: App Lock privacy gate for Peer View History
 
-## Root cause (confirmed from #169 runner audit_result.txt)
-checkH5/D2 FAILED because the ci_gate_proof.txt generator used awk to find the
-"increment red-run counter" step, but the awk pattern matched a COMMENT line
-containing that text (inside the ci_gate_proof generation block itself), then
-captured the wrong if: line. checkH5 is CORRECT — do NOT weaken it.
+## What this patch adds
+Gates the "View History" screen behind the stock Telegram passcode:
+- Settings toggle "Hide View History behind passcode" (default ON when passcode is set).
+- Entry gate: when View History row is tapped AND passcode is set AND toggle ON -> show stock PasscodeView/biometric. Open history Activity ONLY after auth. Cancel -> return. EVERY open.
+- FLAG_SECURE on the history screen: block screenshots + hide recent-apps preview.
+- Fallback: biometric unavailable/fails -> passcode entry (stock behavior).
+- No passcode set OR toggle OFF -> open normally (no gate).
 
-## Fix (the ONLY functional change)
-Replaced the awk-based guard extraction with anchored grep that matches ONLY
-real YAML if: keys with the specific condition:
-  BUILD guard: grep -nE "^\s*if:\s*steps\.compile-gate\.outcome\s*==\s*'success'"
-  §7 guard:    grep -nE "^\s*if:\s*failure\(\)\s*&&\s*steps\.compile-gate\.outcome\s*==\s*'success'"
-The ^\s*if: anchor guarantees comments (#) and grep/awk command lines are never captured.
-
-## Observability
-Added "Upload report bundle on AUDIT FAIL" step: if the Pack step fails (audit
-or self-test), uploads build_reports/ as a CI artifact (raw bytes — no log masking).
-
-## Pre-push gate
-Tested the real extraction against the actual .github/workflows/build.yml:
-  BUILD: 558:        if: steps.compile-gate.outcome == 'success'
-  INC:   1146:        if: failure() && steps.compile-gate.outcome == 'success'
-Both start with if: ✓ (not # or grep).
-
-## Self-test
-25/25 fixtures pass (24 + new D2-guard-is-comment-line fixture).
-
-## Confirmed already-good (not touched)
-- D1: source_grep.txt DANGLING-ref detection + INFORMATIONAL section — correct.
-- D3: compileReleaseJavaWithJavac IS the correct shipped compile task (no flavors).
+## Changed files
+- EDIT NekoSettingsActivity.java: 5 edits (viewHistoryLockRow field + updateRows + onItemClick gate + onBindViewHolder TYPE_CHECK + getItemViewType)
+- EDIT UmbraViewHistoryActivity.java: 2 edits (FLAG_SECURE in createView + clear in onFragmentDestroy)
+- EDIT strings_nax.xml (EN): 1 edit (2 new strings: UmbraViewHistoryLock, UmbraViewHistoryLockHint)
+- EDIT strings_nax.xml (RU): 1 edit (2 new strings)
+- EDIT build.gradle: 1 edit (verCode 1256 -> 1257)
+- NEW  patches/rebrand/97_umbra_view_history_lock.py (EXPECTED_EDITS=10)
+- EDIT apply_all.sh (97 LAST)
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)

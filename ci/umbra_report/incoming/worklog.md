@@ -1,19 +1,26 @@
 # Umbra — worklog
 
 ---
-Task ID: infra-v8.6.1-d2-guard-fix
+Task ID: patch97-view-history-lock
 Agent: Z.ai Code (main session)
-Task: Fix ci_gate_proof.txt guard extraction (D2 generator bug). Single forward commit.
+Task: PATCH 97 — App Lock privacy gate for Peer View History.
 
 Work Log:
-- Root cause confirmed from user: #169 audit_result.txt showed checkH5/D2 FAILED because the awk-based guard extraction captured a COMMENT line (not a real if: line).
-- Fix: replaced awk with anchored grep that matches ONLY ^\s*if: lines with the specific condition. Pre-push gate confirmed both guards are real if: lines (BUILD: line 558, INC: line 1146).
-- Observability: added "Upload report bundle on AUDIT FAIL" step (if: failure() + steps.build.outputs.apk_name != '') that uploads build_reports/ as a CI artifact (raw bytes, no log masking).
-- Self-test: added D2-guard-is-comment-line fixture (25/25 pass).
-- Spec: added TODO note about AUDIT-MISCONFIG reclassification (deferred).
-- AGENTS.md: UNTOUCHED (sha256 2d274f81...).
-- D1 + D3 confirmed already-good (not touched).
+- RECON: verified all anchors against apply-time tree (base 749ca56 + patches 1..96).
+  - NekoSettingsActivity: viewHistoryRow at 79/108/364/444/462 (patch 96). onItemClick at 364. onBindViewHolder TYPE_TEXT at 415. getItemViewType at 456.
+  - UmbraViewHistoryActivity: createView at 67, onResume at 162.
+  - SharedConfig.passcodeHash (242), appLocked (247), useFingerprintLock (254).
+  - LaunchActivity.showPasscodeActivity (1470) — stock passcode/biometric entry.
+  - TextCheckCell.setTextAndCheck (167).
+  - BaseNekoSettingsActivity: TYPE_CHECK=3, onCreateViewHolder creates TextCheckCell (355).
+- Patch 97: 10 edits (5 NekoSettingsActivity + 2 UmbraViewHistoryActivity + 2 strings + 1 verCode).
+  - viewHistoryLockRow (TYPE_CHECK toggle) in NekoSettingsActivity.
+  - onItemClick: gates viewHistoryRow behind showPasscodeActivity when toggle ON + passcode set.
+  - onBindViewHolder: TYPE_CHECK case for viewHistoryLockRow (disabled when no passcode).
+  - UmbraViewHistoryActivity: FLAG_SECURE in createView, cleared in onFragmentDestroy.
+  - Strings (EN+RU): UmbraViewHistoryLock, UmbraViewHistoryLockHint.
+  - verCode 1256 -> 1257.
+- Pre-flight: 25/25 self-test, all imports resolve, AGENTS.md untouched, no orphans.
 
 Stage Summary:
-- Forward commit on top of 5a0f353. Pre-flight: 25/25 self-test, YAML 30 steps, both guards real if:.
-- Awaiting push + CI.
+- Forward commit on top of 31f43b9. Awaiting push + CI.

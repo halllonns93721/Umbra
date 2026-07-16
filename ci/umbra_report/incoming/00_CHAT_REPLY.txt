@@ -1,23 +1,14 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — INFRA v8.6.1 fix: ci_gate_proof guard extraction (D2 generator bug).
+Done — PATCH 97: App Lock privacy gate for Peer View History.
 
-## Root cause
-The awk-based guard extraction matched a COMMENT line containing "increment
-red-run counter" (inside the ci_gate_proof generation block itself), then
-captured the wrong if: line. checkH5 correctly rejected it.
-
-## Fix
-Replaced awk with anchored grep: ^\s*if:\s*steps\.compile-gate\.outcome\s*==\s*'success'
-The ^\s*if: anchor guarantees comments and command lines are never captured.
-Pre-push gate confirmed both guards are real if: lines (558 + 1146).
-
-## Observability
-Added "Upload report bundle on AUDIT FAIL" step — raw bytes, no log masking.
-
-## Self-test
-25/25 pass (including new D2-guard-is-comment-line fixture).
+## What's new
+- "Hide View History behind passcode" toggle in Umbra settings (default ON when passcode set).
+- Tapping View History requires passcode/biometric EVERY time (no session cache).
+- FLAG_SECURE on the history screen (screenshots blocked, recent-apps preview hidden).
+- Biometric -> passcode fallback (stock behavior).
+- No passcode -> toggle disabled, no gate.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
-Forward commit only. No git tags. INFRA only.
+Forward commit only. No git tags. verCode 1257.
