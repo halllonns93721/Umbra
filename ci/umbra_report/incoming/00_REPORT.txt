@@ -1,16 +1,16 @@
-# REPORT — Umbra PATCH 100: Fullscreen gate + self-driven biometric (fix patch 99 device-FAIL)
+# REPORT — Umbra INFRA FIX: natural-sort PATCH_MAX (p99→p100 mislabel fix)
 
-## Root cause (patch 99 on-device failures, confirmed by RECON)
-  BUG 1: ActionBar added to container → PasscodeView offset down, not fullscreen.
-  BUG 2: PasscodeView.checkFingerprint() gated by LaunchActivity.allowShowFingerprintDialog
-         which returns FALSE for our view → BiometricPrompt never launches → ANR.
+## Root cause
+PATCH_MAX was selected via `ls [0-9][0-9]_*.py | sort | tail -1` — TWO bugs:
+1. The glob [0-9][0-9]_*.py only matches 2-digit numbers, so 100_*.py was invisible.
+2. `sort` is lexicographic, so "100" < "99" even if both matched.
+Result: build #177 shipped patch 100 correctly but the report was mislabeled as p99.
 
 ## Fix
-  - actionBar.setAddToContainer(false) → PasscodeView fills the entire screen.
-  - Drive BiometricPrompt ourselves (host=LaunchActivity.instance) bypassing the
-    allowShowFingerprintDialog guard. Same title string as stock (UnlockToUse + brand replace).
-  - onShow(false, true) — pass false for fingerprint (stock path is blocked).
-  - Success (PIN or biometric) → onGateSuccess(). Back → finishFragment (cancel).
+- Glob changed from [0-9][0-9] to [0-9]* (matches any-digit prefix).
+- Sort changed from `sort` to `sort -t_ -k1,1n` (numeric on the first _-delimited field).
+- Applied to all 3 sites: §7 gate (line 95), Pack step (line 717), §7 increment (line 1153).
+- Also fixed the audit checkF7a glob from [0-9][0-9] to [0-9]*.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)

@@ -1,16 +1,16 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — PATCH 100: fullscreen gate + self-driven biometric (fixes patch 99 device-FAIL).
+Done — INFRA FIX: natural-sort PATCH_MAX detection (p99→p100 mislabel).
 
-## Expected on-device behavior (device test T1-T8)
-(a) Gate is FULLSCREEN, pixel-aligned with native app-lock (no top offset).
-(b) System biometric sheet appears automatically; valid fingerprint opens History IN-PLACE.
-(c) "Use PIN"/cancel → PIN entry; correct PIN opens History in-place.
-(d) Back on the gate → returns to previous screen (no lock, no ANR).
-(e) Recents blanked while gate/History visible (FLAG_SECURE).
-(f) Toggle OFF requires auth; ON is free; cancel keeps it ON.
-(g) No passcode set → History opens directly (no gate).
+## Root cause
+Two bugs: glob [0-9][0-9]_*.py excluded 3-digit patches, and `sort` was
+lexicographic (100 < 99). Fixed with [0-9]* glob + `sort -t_ -k1,1n` (numeric).
+
+## Result
+PATCH_MAX now correctly resolves to 100_umbra_gate_biometric_fullscreen.
+Report zip prefix will be umbra_p100_... (not umbra_p99_...).
+APK bytes/sha are UNCHANGED (no rebuild needed — this is pack/report infra only).
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
-Forward commit only. verCode 1260. Device-test-ready (NOT verified on-device yet).
+Forward commit only. No git tags.

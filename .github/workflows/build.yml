@@ -92,7 +92,7 @@ jobs:
           set -euo pipefail
           BRANCH="${GITHUB_REF_NAME:-rebrand/umbra}"
           BRANCH_SAFE="$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '_')"
-          PATCH_MAX="$(ls -1 patches/rebrand/[0-9][0-9]_*.py 2>/dev/null | sort | tail -1 | xargs basename 2>/dev/null | sed 's/\.py$//' || true)"
+          PATCH_MAX="$(ls -1 patches/rebrand/[0-9]*_*.py 2>/dev/null | xargs -n1 basename 2>/dev/null | sort -t_ -k1,1n | tail -1 | sed 's/\.py$//' || true)"
           PATCH_NUM="${PATCH_MAX%%_*}"
           echo "Branch: $BRANCH (safe=$BRANCH_SAFE)  PATCH_MAX: $PATCH_MAX (num=$PATCH_NUM)"
           COUNTER_FILE="$UMBRA_DELIVERABLES_DIR/red_counter_${BRANCH_SAFE}_${PATCH_NUM}.txt"
@@ -713,8 +713,8 @@ jobs:
           COMMIT_FULL="${{ steps.bsha.outputs.full }}"
           mkdir -p "$UMBRA_DELIVERABLES_DIR"
 
-          # --- compute PATCH_MAX (highest patches/NN_*.py) ---
-          PATCH_MAX="$(ls -1 patches/rebrand/[0-9][0-9]_*.py 2>/dev/null | sort | tail -1 | xargs basename 2>/dev/null | sed 's/\.py$//')"
+          # --- compute PATCH_MAX (highest patches/NN_*.py) — NUMERIC sort (not lexicographic) ---
+          PATCH_MAX="$(ls -1 patches/rebrand/[0-9]*_*.py 2>/dev/null | xargs -n1 basename 2>/dev/null | sort -t_ -k1,1n | tail -1 | sed 's/\.py$//')"
           if [ -z "$PATCH_MAX" ]; then
             echo "ERROR: no patches found in patches/rebrand/"; exit 1
           fi
@@ -1150,7 +1150,7 @@ jobs:
           set -euo pipefail
           BRANCH="${GITHUB_REF_NAME:-rebrand/umbra}"
           BRANCH_SAFE="$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '_')"
-          PATCH_MAX="$(ls -1 patches/rebrand/[0-9][0-9]_*.py 2>/dev/null | sort | tail -1 | xargs basename 2>/dev/null | sed 's/\.py$//' || true)"
+          PATCH_MAX="$(ls -1 patches/rebrand/[0-9]*_*.py 2>/dev/null | xargs -n1 basename 2>/dev/null | sort -t_ -k1,1n | tail -1 | sed 's/\.py$//' || true)"
           PATCH_NUM="${PATCH_MAX%%_*}"
           COUNTER_FILE="$UMBRA_DELIVERABLES_DIR/red_counter_${BRANCH_SAFE}_${PATCH_NUM}.txt"
           mkdir -p "$UMBRA_DELIVERABLES_DIR"
