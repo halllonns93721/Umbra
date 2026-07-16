@@ -1,47 +1,65 @@
-# REPORT — Umbra INFRA v8.4: Surgical Delta to v8.3 (fatal audit gate)
+# REPORT — Umbra PATCH 96: Peer View History
 
-## Why v8.4
-Build 016 (commit 92106cc, run #156) went GREEN but the green was DISHONEST:
-proof/audit_result.txt literally contained "AUDIT FAIL: checkE5" while the CI
-job was green. The audit capture was wrapped in `set +e`, so the audit's exit 1
-could not fail the job. On top of that: E5 was self-referential (the audit
-grepped audit_result.txt for REPORT_AUDIT_OK — the file it was itself writing);
-three names for one APK still; the delivered canonical APK was a decoration
-nobody read; §7 stop-after-2 was violated (5 red runs); D3 was violated
-(--amend + force-push); apply_all_diff.txt was padded; 9 orphan patch files.
+## What this patch adds
+A LOCAL, CLIENT-ONLY log of peers the user has OPENED (outgoing only): users,
+groups and channels shown MIXED in one list. No server sync. "Who viewed me"
+is impossible client-side and is OUT OF SCOPE.
 
-## What changed (F1-F7)
-- F1: the audit gate is FATAL. No `set +e` wrap; the audit exit code is
-  propagated (`AUDIT_RC=$?; [ $AUDIT_RC -ne 0 ] && exit 1`). A meta-check
-  (`--verify`) forbids a green job whose proof/audit_result.txt contains
-  "AUDIT FAIL".
-- F2: the audit no longer self-references proof/audit_result.txt. It evaluates
-  all checks over the bundle EXCLUDING that file; only on full success does it
-  print REPORT_AUDIT_OK. The "contains REPORT_AUDIT_OK" assertion is done by
-  the separate `--verify` verifier reading the FINISHED file.
-- F3: the build output is renamed to the ONE canonical name at produce time —
-  umbra-v<version_name>-<version_code>-arm64-v8a.apk — so the built artifact,
-  proof/apk_sha256.txt, the apksigner/aapt proof, the pack-log resolved path,
-  the .bat Source line, and 01_summary.json.apk_filename all read identically.
-  checkF3 greps every proof/*.txt for NagramX-/MyForkTelegram-/(NNN).
-- F4: the delivery dir is the ONLY APK source. The canonical APK is copied to
-  umbra_deliverables/<NNN>/ FIRST; the "Resolved APK (THIS run)" path, the
-  hash, and the .bat Source line all point at the DELIVERED file (never
-  _work/). The delivered sha256 == 01_summary.json.apk_sha256.
-- F5: §7 stop-after-2 is enforced by the RUNNER, not the honor system. A
-  counter file in the delivery dir (keyed by branch + PATCH_MAX) hard-stops the
-  3rd attempt. Rewritten history is forbidden (the previous delivered tip must
-  be an ancestor of HEAD). The anti-stale check now compares ONLY files THIS
-  commit touched — a workflow-only fix commit no longer requires re-authoring
-  the narrative (removing the incentive to --amend).
-- F6: apply_all_diff.txt carries the REAL introduction diff of PATCH_MAX
-  (git show <adding-commit> -- patches/<PATCH_MAX>.py). checkF6 FAILS if the
-  PATCH_MAX diff section is empty/headers-only, even when the file is long.
-- F7: every patches/NN_*.py is referenced by apply_all.sh (9 orphans deleted:
-  23,32,36,46,48,50,52,54,56). enrich_summary.py writes run_number into the
-  "CI run:" field (not the commit short SHA).
+## Changed files
+- NEW  TMessagesProj/src/main/java/org/telegram/umbra/UmbraViewHistoryStore.java
+       SharedPreferences + SerializedData + Base64 store (reuses
+       BackButtonMenuRecent pattern), keyed per account, up to 200 records.
+       API: upsert / getAll / clear / logPeerOpen (shared hook helper).
+- NEW  TMessagesProj/src/main/java/org/telegram/umbra/UmbraViewHistoryActivity.java
+       BaseFragment full-screen list (RecyclerListView + UserCell adapter).
+       Mixed types, newest-first. Tap reopens (cache hit -> ProfileActivity;
+       cache miss + username -> openByUserName network resolve; private
+       no-cache -> archive card, non-navigating). "Clear History" action.
+- EDIT TMessagesProj/src/main/java/org/telegram/ui/ProfileActivity.java
+       2 edits: logPeerOpen hook after getUser(userId) + after getChat(chatId).
+- EDIT TMessagesProj/src/main/java/org/telegram/ui/ChatActivity.java
+       1 edit: logPeerOpen hook after chatId/userId read in onFragmentCreate.
+- EDIT TMessagesProj/src/main/java/tw/nekomimi/nekogram/settings/NekoSettingsActivity.java
+       5 edits: viewHistoryRow field + updateRows + onItemClick + onBindViewHolder + getItemViewType.
+- EDIT TMessagesProj/src/main/res/values/strings_nax.xml
+       1 edit: 5 new strings (UmbraViewHistory, UmbraClearHistory, UmbraClearHistoryAlert, UmbraViewHistoryEmpty, UmbraPeerUnavailable).
+- EDIT TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml
+       1 edit: 5 new strings (RU).
+- EDIT TMessagesProj/build.gradle
+       1 edit: verCode 1255 -> 1256.
+- EDIT patches/rebrand/apply_all.sh
+       1 edit: 96_peer_view_history added as the last step.
+- NEW  patches/rebrand/96_peer_view_history.py
+       The patch itself (EXPECTED_EDITS=11, EXPECTED_NEW_FILES=2, hard-asserted).
 
-Commit: (filled at enrich time)
-CI run: (filled at enrich time)
+## How it works
+- On opening a user profile, group screen, or channel screen (ProfileActivity
+  OR ChatActivity onFragmentCreate), UmbraViewHistoryStore.logPeerOpen is called.
+- Exclusion guards (BEFORE upsert): self (isUserSelf), Saved Messages (==),
+  service accounts (isService: 777000/42777/333000), reply bot (isReplyUser).
+- Dedup by (type, peerId): update fields + set lastSeen + move to top.
+- Cap 200 records: trim oldest beyond.
+- Async save (Utilities.globalQueue, like BackButtonMenuRecent).
+- The "View History" row in NekoSettingsActivity opens UmbraViewHistoryActivity.
+- Tap: cache hit -> ProfileActivity.of(dialogId); cache miss + username ->
+  getMessagesController().openByUserName(username, this, 0); private no-cache ->
+  archive card (non-navigating, brief toast "Peer unavailable").
+- "Clear History" action -> confirm dialog -> store.clear() -> refresh.
 
-No git tags. Forward commit only (D3). PAT never inlined on a command line.
+## Commit & CI
+- Commit: (filled at enrich time)
+- CI run: (filled at enrich time)
+- No git tags. Forward commit only (D3). PAT never inlined.
+
+## Acceptance criteria
+[ ] Opening a user profile OR user chat logs one "user" record.
+[ ] Opening a group (profile OR chat) logs one "group" record.
+[ ] Opening a channel (profile OR chat) logs one "channel" record.
+[ ] All three types appear MIXED in one list, newest first.
+[ ] Opening chat then profile of the same peer yields ONE deduped row.
+[ ] Tap on a cached peer opens it fully.
+[ ] Tap on a public peer whose cache was evicted RE-RESOLVES by @username.
+[ ] Tap on a private peer with no cache shows an archive card, never crashes.
+[ ] Dedup works; newest on top; 200-record cap enforced.
+[ ] "Clear History" empties the log.
+[ ] Self / Saved Messages / service accounts (777000/42777/333000) never logged.

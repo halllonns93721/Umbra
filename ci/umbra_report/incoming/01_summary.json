@@ -1,6 +1,6 @@
 {
-  "patch_number": 94,
-  "patch_name": "94_passcode_toggle_rebrand",
+  "patch_number": 96,
+  "patch_name": "96_peer_view_history",
   "phase": "infra_v8.4_fatal_audit_gate",
   "commit": "<fill at enrich time>",
   "commit_short": "<fill at enrich time>",

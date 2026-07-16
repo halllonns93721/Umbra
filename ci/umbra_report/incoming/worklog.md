@@ -1,23 +1,29 @@
 # Umbra — worklog
 
 ---
-Task ID: infra-v8.4-fatal-audit-gate
+Task ID: patch96-peer-view-history-phase2
 Agent: Z.ai Code (main session)
-Task: INFRA v8.4 — surgical delta to v8.3. Fix the dishonest green (audit wrapped in set +e; E5 self-referential) + F2-F7.
+Task: PATCH 96 — Peer View History. Phase 2 implementation (Phase 1 recon approved).
 
 Work Log:
-- Diagnosed the v8.3 dishonest green: the audit capture block was wrapped in `set +e` (commit 92106cc), so the audit's exit 1 could not fail the CI job. proof/audit_result.txt contained "AUDIT FAIL: checkE5" while the job was green.
-- Diagnosed the E5 chicken-and-egg: checkE5 grepped proof/audit_result.txt for REPORT_AUDIT_OK — the very file the audit's stdout was redirected into. At check time the string was not there yet (it is printed 2 lines later, only on success), so checkE5 ALWAYS failed.
-- F1+F2: rewrote ci/umbra_report_audit.sh. The audit now evaluates all checks over the bundle EXCLUDING proof/audit_result.txt; it never reads that file. On full success it prints REPORT_AUDIT_OK as the final stdout line; on any failure it prints "AUDIT FAIL: <msg>" and exits 1. Added a `--verify` mode (the SEPARATE verifier) that reads the FINISHED audit_result.txt and asserts it contains REPORT_AUDIT_OK and does NOT contain "AUDIT FAIL".
-- F1 (workflow): the Pack step runs the audit under `set -e` (NO set +e wrap). `bash audit.sh ... > proof/audit_result.txt 2>&1; AUDIT_RC=$?`. The self-test is appended AFTER. `[ $AUDIT_RC -ne 0 ] && exit 1`. Then `bash audit.sh --verify` — a green audit whose packed proof contains "AUDIT FAIL" turns the job red.
-- F3: the Build step now extracts versionName+versionCode via aapt2 and copies the APK to the canonical `umbra-v<vn>-<vc>-arm64-v8a.apk` at the repo root. Gather-binary-proof + the Pack step both operate on the canonical-named APK. checkF3 greps every proof/*.txt (except audit_result.txt) for NagramX-/MyForkTelegram-/(NNN).apk and FAILS.
-- F4: the Pack step assigns <NNN>, creates umbra_deliverables/<NNN>/, copies the canonical APK there FIRST, then resolves "Resolved APK (THIS run)" from the DELIVERED file and hashes the DELIVERED file. The .bat (umbra-fetch.bat) Source line points at the delivery dir. checkF4 FAILS if the resolved path is under _work/ or not under umbra_deliverables/<NNN>/. collect_umbra_report.sh cmd_pack now accepts an explicit out_zip path and writes into the <NNN>/ subdir.
-- F5: added an early "Umbra §7 red-run hard-stop gate" step that reads a counter file (keyed by branch + PATCH_MAX) in the delivery dir and HARD-STOPS (exit 1) on the 3rd consecutive red. A separate "if: failure()" step increments the counter; the Pack step resets it to 0 on green. Added an amended/force-push detector: the previous delivered tip (tip_commit.txt) must be an ancestor of HEAD (git merge-base --is-ancestor). Rewrote the anti-stale check to compare ONLY files THIS commit touched (git diff --name-only HEAD~1 HEAD) — a workflow-only fix commit no longer requires narrative re-authoring.
-- F6: apply_all_diff.txt now carries the REAL introduction diff of PATCH_MAX: `git log --diff-filter=A --format=%H -- patches/<PATCH_MAX>.py | tail -1` finds the adding commit, then `git show <commit> -- patches/<PATCH_MAX>.py`. The apply_all.sh order is appended AFTER, between explicit markers. checkF6 extracts the section between "=== PATCH_MAX introduction diff:" and "=== END PATCH_MAX introduction diff ===" and FAILS if it has no real diff lines (diff --git / @@ / ^+ / ^-). Bumped checkout fetch-depth to 0 so the adding commit is in history.
-- F7: deleted 9 orphan patch files (23,32,36,46,48,50,52,54,56) not referenced by apply_all.sh. checkF7a iterates packed patches/NN_*.py and FAILS if any is not in apply_all.sh. enrich_summary.py now rewrites the "CI run:" line to `CI run: #<run_number> — <ci_run_url>` (not commit_short). checkF7b greps the "CI run:" line and FAILS if it lacks run_number or equals commit_short.
-- Rewrote ci/umbra_report_audit_selftest.sh: 14 fixtures (3 original known-bad + D1 prose/value + E2/E3/E4 + 5 new: F1 meta via --verify, F3 forbidden name, F4 _work path, F6 padded-empty, F7 orphan). All 14 pass locally.
-- Re-authored ci/umbra_report/incoming/{00_REPORT.txt,00_CHAT_REPLY.txt,worklog.md,01_summary.json,PLAN.md} for v8.4 (no accreted Fix: footnotes; phase infra_v8.4).
+- STEP 0: re-verified all Phase 1 anchors against the apply-time tree (base + patches 1..94). All confirmed:
+  - ProfileActivity.onFragmentCreate:2140-2141 (user_id/chat_id), getUser:2176, getChat:2211, ProfileActivity.of:916.
+  - ChatActivity.onFragmentCreate:2922-2924, ChatActivity.of:1442.
+  - BackButtonMenuRecent: SharedPreferences "nekorecentdialogs" + SerializedData + Base64, addToRecentDialogs:260, save:277, clear:288.
+  - UserCell.setData:355 (Object accepts User+Chat), update:530 handles both.
+  - NekoSettingsActivity: backgroundRow at 78/106 (patch 80), buildStampRow at 79/96 (patch 89), updateRows:93, onItemClick:350, onBindViewHolder:425, getItemViewType:450.
+  - MessagesController.getUser:6738, getChat:6776, getUserOrChat(long):6745, getUserOrChat(String):6754.
+  - UserObject.isUserSelf:39, isService(long):187, isReplyUser(TLRPC.User):43.
+  - build.gradle verCode = 1255 (patch 94).
+- STEP 0 NEW ITEM: network username-resolve util = MessagesController.openByUserName(String username, BaseFragment fragment, int type) at line 22277. It checks cache, on miss calls getUserNameResolver().resolve(username, callback) (TL_contacts_resolvePeer API), then opens profile/chat. type=0 -> profile, type=1 -> chat. Confirmed used by ChatActivity:37853, ProfileActivity:15618, etc.
+- STEP 1: created UmbraViewHistoryStore.java — SharedPreferences "umbra_view_history" + SerializedData + Base64, keyed per account. Record: type/peerId/accessHash/name/username/lastSeen/subtitle. API: upsert (dedup by type+peerId, cap 200, async save), getAll, clear, logPeerOpen (shared hook helper with exclusion guards).
+- STEP 2: hooked ProfileActivity.onFragmentCreate (2 edits: after getUser + after getChat) + ChatActivity.onFragmentCreate (1 edit: after chatId/userId read). logPeerOpen resolves the peer, applies exclusion guards (isUserSelf/isService/isReplyUser), then upserts.
+- STEP 3: created UmbraViewHistoryActivity.java — BaseFragment + RecyclerListView + UserCell adapter. Mixed types, newest-first. Tap: cache hit -> ProfileActivity.of(dialogId); cache miss + username -> openByUserName(username, this, 0); private no-cache -> archive card (non-navigating, toast). "Clear History" action with confirm dialog. Empty view.
+- STEP 4: added viewHistoryRow to NekoSettingsActivity (5 edits: field decl + updateRows + onItemClick + onBindViewHolder + getItemViewType). Row placed after backgroundRow, before categoriesEndRow. Icon = R.drawable.msg_recent_solar. Label = "View History" / "История просмотров".
+- STEP 5: added 5 strings (EN + RU) to strings_nax.xml: UmbraViewHistory, UmbraClearHistory, UmbraClearHistoryAlert, UmbraViewHistoryEmpty, UmbraPeerUnavailable. Bumped verCode 1255 -> 1256.
+- STEP 6: wrote 96_peer_view_history.py with EXPECTED_EDITS=11, EXPECTED_NEW_FILES=2 (both hard-asserted). Updated apply_all.sh to add 96 as the last step. Re-authored incoming/ narrative for patch 96 (F5 anti-stale).
+- Pre-flight: applied patches 1..96 to a fresh clone — ALL applied cleanly (11 edits + 2 new files asserted). Verified all hooks/strings/rows present in the apply-time tree.
 
 Stage Summary:
-- Forward commit only (D3). Local pre-flight green: bash -n on all scripts; 14/14 self-test fixtures pass; audit + --verify validated against a hand-built v8.4 bundle.
-- Awaiting push to rebrand/umbra + CI run. On green, proof/audit_result.txt contains REPORT_AUDIT_OK and NOT "AUDIT FAIL"; ONE canonical APK name across all proof files + .bat + JSON; the pack log + .bat resolve the APK from umbra_deliverables/<NNN>/; no orphan patches; the §7 counter enforces the 2-red ceiling.
+- Patch 96 ready to commit. Forward commit only (D3). Awaiting commit + push + CI.
+- Acceptance: all 11 criteria designed in. Signing/package/verCode will be verified from the bundle (CI green is NOT proof).
