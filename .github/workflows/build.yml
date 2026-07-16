@@ -514,21 +514,16 @@ jobs:
         run: |
           export PATH=/usr/bin:$PATH
           chmod +x ./gradlew
-          # Discover the flavored compile task (candidates: Afat / Debug).
-          # TMessagesProj has flavor dimensions; compile<Flavor>DebugJavaWithJavac is the
-          # compile-only task that does NOT package or sign.
-          FLAVOR=""
-          for cand in Afat Debug; do
-            if ./gradlew tasks --all --no-daemon 2>/dev/null | grep -q "compile${cand}DebugJavaWithJavac"; then
-              FLAVOR="$cand"; break
-            fi
-          done
-          if [ -z "$FLAVOR" ]; then
-            # Fallback: use the non-flavored release compile (always exists).
-            TASK="TMessagesProj:compileReleaseJavaWithJavac"
-          else
-            TASK="TMessagesProj:compile${FLAVOR}DebugJavaWithJavac"
+          # D3: resolve the compile-only task matching the SHIPPED build type.
+          # NagramX has NO product flavors. The build runs assembleRelease, so the
+          # compile-only task is compileReleaseJavaWithJavac. FAIL LOUDLY if the
+          # build type cannot be resolved (never silently fall back).
+          if ! grep -qE "release[[:space:]]*\{" TMessagesProj/build.gradle 2>/dev/null; then
+            echo "::error::COMPILE-GATE MISCONFIG: build type release not found. Class COMPILE-FAIL."
+            exit 1
           fi
+          TASK="TMessagesProj:compileReleaseJavaWithJavac"
+          echo "RESOLVED_TASK=$TASK" >> "$GITHUB_ENV"
           echo "::group::compile-gate: $TASK"
           # timeout 25m = hard shell ceiling (anti-hang). --no-daemon + -Dorg.gradle.daemon=false
           # ensures no daemon lingers.
@@ -948,24 +943,24 @@ jobs:
             ls -la "$DELIVERY_DIR" 2>/dev/null
           } > "$BUNDLE_DIR/proof/runner_pack_step_log.txt" 2>&1
 
-          # --- H5: ci_gate_proof.txt — extract the compile-gate block from the workflow ---
-          # Byte-provable: contains the compile-gate step with id: compile-gate, its
-          # timeout-minutes, the --no-daemon command, and both guards. checkH5 verifies.
+          # --- H5/D2: ci_gate_proof.txt — extract REAL step conditions (not grep commands).
+          # The guard evidence must be actual YAML if: lines, NOT self-referential greps.
           {
             echo "=== ci_gate_proof.txt (H5: compile-gate wiring) ==="
             echo "--- extracted from .github/workflows/build.yml ---"
-            # Extract the compile-gate step block (from its name to the next step).
             awk '/name: Umbra compile-gate \(runner-only/{p=1} p{print} /^      - name: Upload compile-gate javac log/{if(p)exit}' .github/workflows/build.yml
             echo
             echo "=== compile-gate outcome (this run) ==="
             echo "steps.compile-gate.outcome = ${{ steps.compile-gate.outcome }}"
-            echo "steps.compile-gate.conclusion = ${{ steps.compile-gate.conclusion }}"
             echo
-            echo "=== Build step guard (gates the full build on compile-gate success) ==="
-            grep -n "if: steps.compile-gate.outcome == 'success'" .github/workflows/build.yml | head -1
+            echo "=== RESOLVED compile task (D3) ==="
+            echo "resolved_task = ${RESOLVED_TASK:-unknown}"
             echo
-            echo "=== §7 increment guard (COMPILE-FAIL does NOT burn §7) ==="
-            grep -n "if: failure() && steps.compile-gate.outcome == 'success'" .github/workflows/build.yml | head -1
+            echo "=== Build step guard (real YAML if: line) ==="
+            awk '/- name: Build arm64-v8a release/{p=1} p && /^[[:space:]]*if:/{print; exit}' .github/workflows/build.yml
+            echo
+            echo "=== increment guard (real YAML if: line) ==="
+            awk '/^[[:space:]]*- name:.*increment red-run counter/{p=1} p && /^[[:space:]]*if:/{print; exit}' .github/workflows/build.yml
           } > "$BUNDLE_DIR/proof/ci_gate_proof.txt" 2>&1
           if [ ! -s "$BUNDLE_DIR/proof/ci_gate_proof.txt" ]; then
             echo "ERROR: ci_gate_proof.txt is empty"; exit 1
