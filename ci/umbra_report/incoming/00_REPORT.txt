@@ -1,16 +1,9 @@
-# REPORT — Umbra INFRA FIX: natural-sort PATCH_MAX (p99→p100 mislabel fix)
+# REPORT — Umbra PATCH 101: Single fingerprint button, no auto-launch
 
-## Root cause
-PATCH_MAX was selected via `ls [0-9][0-9]_*.py | sort | tail -1` — TWO bugs:
-1. The glob [0-9][0-9]_*.py only matches 2-digit numbers, so 100_*.py was invisible.
-2. `sort` is lexicographic, so "100" < "99" even if both matched.
-Result: build #177 shipped patch 100 correctly but the report was mislabeled as p99.
-
-## Fix
-- Glob changed from [0-9][0-9] to [0-9]* (matches any-digit prefix).
-- Sort changed from `sort` to `sort -t_ -k1,1n` (numeric on the first _-delimited field).
-- Applied to all 3 sites: §7 gate (line 95), Pack step (line 717), §7 increment (line 1153).
-- Also fixed the audit checkF7a glob from [0-9][0-9] to [0-9]*.
+## Fix (from patch 100 device test)
+  (1) TWO dead stock fingerprint icons → hide the left-of-input one, keep right-of-"0".
+  (2) Auto-launch biometric → removed; biometric fires only on button tap.
+  (3) The right-of-"0" button is rewired to our tryBiometric() via findViewById.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)

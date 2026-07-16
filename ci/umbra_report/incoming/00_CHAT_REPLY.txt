@@ -1,16 +1,13 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — INFRA FIX: natural-sort PATCH_MAX detection (p99→p100 mislabel).
+Done — PATCH 101: single working fingerprint button, no auto-launch.
 
-## Root cause
-Two bugs: glob [0-9][0-9]_*.py excluded 3-digit patches, and `sort` was
-lexicographic (100 < 99). Fixed with [0-9]* glob + `sort -t_ -k1,1n` (numeric).
-
-## Result
-PATCH_MAX now correctly resolves to 100_umbra_gate_biometric_fullscreen.
-Report zip prefix will be umbra_p100_... (not umbra_p99_...).
-APK bytes/sha are UNCHANGED (no rebuild needed — this is pack/report infra only).
+## What changed
+- Removed auto-launch (tryBiometric call from onResume).
+- Wired the right-of-"0" button (R.id.passcode_btn_fingerprint) to our tryBiometric().
+- Hidden the left-of-input fingerprintImage via view-tree traversal.
+- ZERO edits to PasscodeView or LaunchActivity.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
-Forward commit only. No git tags.
+Forward commit only. verCode 1261. Device-test-ready.

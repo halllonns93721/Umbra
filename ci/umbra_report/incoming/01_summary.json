@@ -1,6 +1,6 @@
 {
-  "patch_number": 100,
-  "patch_name": "100_umbra_gate_biometric_fullscreen",
+  "patch_number": 101,
+  "patch_name": "101_umbra_gate_single_fingerprint",
   "phase": "infra_v8.6_runner_only_compile",
   "commit": "<fill at enrich time>",
   "commit_short": "<fill at enrich time>",
