@@ -340,14 +340,15 @@ python3 -c '
 import sys, re
 txt = open("proof/ci_gate_proof.txt", encoding="utf-8", errors="replace").read()
 guard_re = r"steps\.compile-gate\.outcome\s*==\s*'"'"'success'"'"'"
-lines = [l for l in txt.splitlines() if re.search(guard_re, l)]
+# D2 fix: collect ONLY lines that are real YAML if: keys. The grep -nE output
+# has a "NNN:" line-number prefix; the regex allows an optional digits: prefix
+# before the if:. This excludes comment lines (#) and command lines (grep/awk)
+# that merely CONTAIN the guard string in the awk-extracted compile-gate block.
+lines = [l for l in txt.splitlines() if re.search(guard_re, l) and re.match(r"^(\d+:)?\s*if:\s", l)]
 if len(lines) < 2:
     print(f"H5_GUARD_COUNT={len(lines)} (need >=2)"); sys.exit(1)
 for i, line in enumerate(lines):
     stripped = line.strip()
-    # Must be a real YAML if: line (starts with "if:" after optional whitespace).
-    if not re.match(r"^\s*if:\s", line):
-        print(f"H5_NOT_IF_LINE: guard {i+1} is not a YAML if: line: {line!r}"); sys.exit(1)
     # Must NOT contain grep/head/awk (self-referential command, not a real condition).
     if re.search(r"\b(grep|head|awk)\b", stripped):
         print(f"H5_SELF_REFERENCE: guard {i+1} contains grep/head/awk: {line!r}"); sys.exit(1)
