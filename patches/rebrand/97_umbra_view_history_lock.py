@@ -67,9 +67,9 @@ new_click = """        } else if (position == viewHistoryRow) {
                 android.app.Activity activity = getParentActivity();
                 if (activity instanceof org.telegram.ui.LaunchActivity) {
                     org.telegram.ui.LaunchActivity launchActivity = (org.telegram.ui.LaunchActivity) activity;
-                    SharedConfig.appLocked = true;
-                    SharedConfig.saveConfig();
-                    launchActivity.showPasscodeActivity(SharedConfig.useFingerprintLock, true, 0, 0, null, () -> {
+                    org.telegram.messenger.SharedConfig.appLocked = true;
+                    org.telegram.messenger.SharedConfig.saveConfig();
+                    launchActivity.showPasscodeActivity(org.telegram.messenger.SharedConfig.useFingerprintLock, true, 0, 0, null, () -> {
                         // onStart: called when the passcode view appears.
                     });
                     // The PasscodeView delegate (set in LaunchActivity) calls rebuildFragments
@@ -127,12 +127,23 @@ new_bind_tail = """                    break;
         public int getItemViewType(int position) {"""
 s = replace_exact(s, old_bind_tail, new_bind_tail, 1, "NekoSettingsActivity onBindViewHolder TYPE_CHECK", chg)
 
-# EDIT 5: getItemViewType — add viewHistoryLockRow as TYPE_CHECK
-old_vt = """                    position == viewHistoryRow ||
-                    position == importSettingsRow"""
-new_vt = """                    position == viewHistoryRow ||
-                    position == viewHistoryLockRow ? TYPE_CHECK :
-                    position == importSettingsRow"""
+# EDIT 5: getItemViewType — add viewHistoryLockRow as TYPE_CHECK (separate check, NOT in the ternary)
+old_vt = """            } else if (position == buildStampRow ||
+                    position == chatRow || position == generalRow || position == passcodeRow || position == experimentRow || position == translatorRow ||
+                    position == backgroundRow ||
+                    position == viewHistoryRow ||
+                    position == importSettingsRow || position == exportSettingsRow || position == resetSettingsRow || position == appRestartRow ||
+                    position == -1 /* aboutRow removed by Umbra */) {
+                return TYPE_TEXT;"""
+new_vt = """            } else if (position == viewHistoryLockRow) {
+                return TYPE_CHECK;
+            } else if (position == buildStampRow ||
+                    position == chatRow || position == generalRow || position == passcodeRow || position == experimentRow || position == translatorRow ||
+                    position == backgroundRow ||
+                    position == viewHistoryRow ||
+                    position == importSettingsRow || position == exportSettingsRow || position == resetSettingsRow || position == appRestartRow ||
+                    position == -1 /* aboutRow removed by Umbra */) {
+                return TYPE_TEXT;"""
 s = replace_exact(s, old_vt, new_vt, 1, "NekoSettingsActivity getItemViewType", chg)
 
 if s != orig:
