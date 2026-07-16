@@ -1,14 +1,16 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — PATCH 99: fragment-based passcode gate (fixes patch 98's Dialog ANR).
+Done — PATCH 100: fullscreen gate + self-driven biometric (fixes patch 99 device-FAIL).
 
-## Expected on-device behavior
-(a) Back cancels the gate — returns to the previous screen, no lock, no ANR.
-(b) Correct passcode opens History IN-PLACE — no app close/relaunch.
-(c) Fingerprint prompt appears and authenticates; passcode is the fallback.
-(d) Turning toggle OFF requires passcode; turning ON is free; cancel keeps it ON.
-(e) Recents blanked while History is open; screenshots restore after exit.
+## Expected on-device behavior (device test T1-T8)
+(a) Gate is FULLSCREEN, pixel-aligned with native app-lock (no top offset).
+(b) System biometric sheet appears automatically; valid fingerprint opens History IN-PLACE.
+(c) "Use PIN"/cancel → PIN entry; correct PIN opens History in-place.
+(d) Back on the gate → returns to previous screen (no lock, no ANR).
+(e) Recents blanked while gate/History visible (FLAG_SECURE).
+(f) Toggle OFF requires auth; ON is free; cancel keeps it ON.
+(g) No passcode set → History opens directly (no gate).
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
-Forward commit only. verCode 1259. Device-test-ready (NOT verified on-device yet).
+Forward commit only. verCode 1260. Device-test-ready (NOT verified on-device yet).

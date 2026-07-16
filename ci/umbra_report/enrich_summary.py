@@ -107,7 +107,7 @@ def main():
             "key_bits": 4096
         },
         "tasks": [
-            {"id": 1, "desc": "99_umbra_view_history_gate_fragment: fragment-based passcode gate + toggle-off gate (fix patch 98 Dialog ANR)", "expected_edits": 1, "applied_edits": 1},
+            {"id": 1, "desc": "100_umbra_gate_biometric_fullscreen: fullscreen gate + self-driven biometric (fix patch 99 device-FAIL)", "expected_edits": 1, "applied_edits": 1},
             {"id": 2, "desc": "H2 compile-gate anti-hang: step timeout-minutes:30 + shell timeout 25m + --no-daemon", "expected_edits": 1, "applied_edits": 1},
             {"id": 3, "desc": "H3 phase+tasks[] describe THIS commit (98_umbra_view_history_lock_fix)", "expected_edits": 1, "applied_edits": 1},
             {"id": 4, "desc": "H4 regression-grep semantics: DANGLING ref vs defined+used symbol", "expected_edits": 1, "applied_edits": 1},

@@ -1,17 +1,16 @@
-# REPORT — Umbra PATCH 99: Fragment-based passcode gate (fix patch 98 Dialog ANR)
+# REPORT — Umbra PATCH 100: Fullscreen gate + self-driven biometric (fix patch 99 device-FAIL)
 
-## Root cause (patch 98 on-device failures)
-PasscodeViewDialog (standalone Dialog) cannot host the biometric prompt, is not
-cancelable via Back, and presentFragment from the dialog delegate tears down the
-activity. Result: ANR on biometric, stuck on cancel, app closes on success.
+## Root cause (patch 99 on-device failures, confirmed by RECON)
+  BUG 1: ActionBar added to container → PasscodeView offset down, not fullscreen.
+  BUG 2: PasscodeView.checkFingerprint() gated by LaunchActivity.allowShowFingerprintDialog
+         which returns FALSE for our view → BiometricPrompt never launches → ANR.
 
 ## Fix
-Replace Dialog with UmbraPasscodeGateActivity (BaseFragment hosting stock PasscodeView):
-- Back cancels the gate (finishFragment) — no lock, no ANR.
-- Biometric works (LaunchActivity.instance available from fragment).
-- Success: presentFragment(UmbraViewHistoryActivity, true) — removeLast pops the gate.
-- FLAG_SECURE on the gate too (recents blanked).
-- Also gates turning the toggle OFF behind the same passcode.
+  - actionBar.setAddToContainer(false) → PasscodeView fills the entire screen.
+  - Drive BiometricPrompt ourselves (host=LaunchActivity.instance) bypassing the
+    allowShowFingerprintDialog guard. Same title string as stock (UnlockToUse + brand replace).
+  - onShow(false, true) — pass false for fingerprint (stock path is blocked).
+  - Success (PIN or biometric) → onGateSuccess(). Back → finishFragment (cancel).
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)

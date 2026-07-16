@@ -49,6 +49,7 @@ for step in \
   97_umbra_view_history_lock \
   98_umbra_view_history_lock_fix \
   99_umbra_view_history_gate_fragment \
+  100_umbra_gate_biometric_fullscreen \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
