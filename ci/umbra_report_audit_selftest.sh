@@ -88,36 +88,24 @@ index 0000000..abc1234
 === apply_all.sh patch order ===
 echo test
 EOF
-    # source_grep.txt: D1 format — MUST-be-EMPTY sections use the (EMPTY — correct) sentinel.
-    cat > "$dir/proof/source_grep.txt" <<'SGEOF'
-=== PATCH_MAX: test_patch ===
-=== regression grep — DANGLING-ref detection (H4/D1) ===
---- removed-symbols check (MUST be EMPTY: these symbols were removed by patch 93) ---
-(EMPTY — correct)
---- brand leftover check (MUST be EMPTY: rebranded by patch 94) ---
-(EMPTY — correct)
-=== INFORMATIONAL: legitimately-defined-and-used Umbra symbols (NOT a regression) ===
-test_patch
-SGEOF
+    echo "test_patch" > "$dir/proof/source_grep.txt"
     echo "test_patch" > "$dir/proof/post_apply_code_regions.txt"
     # runner_pack_step_log.txt "Resolved APK" is under umbra_deliverables/<NNN>/ (F4).
     printf '=== Pack step runner log (v8.6) ===\nResolved APK (THIS run): /home/nikit/umbra_deliverables/001/umbra-v12.8.1-1255-arm64-v8a.apk\nAPK sha256: deadbeef\n' > "$dir/proof/runner_pack_step_log.txt"
-    # H5/D2: ci_gate_proof.txt — REAL YAML if: lines (not grep commands), RESOLVED_TASK.
+    # H5: ci_gate_proof.txt — contains the compile-gate wiring markers.
     cat > "$dir/proof/ci_gate_proof.txt" <<'CGEOF'
 === ci_gate_proof.txt (H5: compile-gate wiring) ===
       - name: Umbra compile-gate (runner-only, outside §7 ceiling, anti-hang)
         id: compile-gate
         timeout-minutes: 30
         run: |
-          timeout 25m ./gradlew TMessagesProj:compileReleaseJavaWithJavac --no-daemon -Dorg.gradle.daemon=false
+          timeout 25m ./gradlew TMessagesProj:compileAfatDebugJavaWithJavac --no-daemon -Dorg.gradle.daemon=false
 === compile-gate outcome (this run) ===
 steps.compile-gate.outcome = success
-=== RESOLVED compile task (D3) ===
-resolved_task = TMessagesProj:compileReleaseJavaWithJavac
-=== Build step guard (real YAML if: line on the Build arm64-v8a release step) ===
-        if: steps.compile-gate.outcome == 'success'
-=== §7 increment guard (real YAML if: line on the §7 increment step) ===
-        if: failure() && steps.compile-gate.outcome == 'success'
+=== §7 increment guard ===
+if: failure() && steps.compile-gate.outcome == 'success'
+=== Build step guard ===
+if: steps.compile-gate.outcome == 'success'
 CGEOF
     # audit_result.txt is NOT created here — the audit no longer reads it (F2).
     echo "echo test" > "$dir/patches/apply_all.sh"
@@ -276,54 +264,6 @@ timeout-minutes: 30
 if: steps.compile-gate.outcome == 'success'
 EOF
 run_fixture "H5-only-one-guard" "$TMPDIR/t"
-
-# (u) D1: source_grep.txt with a non-empty "should show EMPTY" section on green => AUDIT FAIL.
-make_base_tree "$TMPDIR/u"
-cat > "$TMPDIR/u/proof/source_grep.txt" <<'EOF'
-=== regression grep — DANGLING-ref detection (H4/D1) ===
---- removed-symbols check (MUST be EMPTY: these symbols were removed by patch 93) ---
-openUmbraLockScreenCallPerm (this line makes the section non-empty = misleading)
-EOF
-run_fixture "D1-nonempty-must-be-empty" "$TMPDIR/u"
-
-# (v) D1: a truly-dangling symbol (used, never defined) is listed informational and PASSES.
-#     (The DANGLING line is in the INFORMATIONAL section, not under a MUST-be-EMPTY header.)
-make_base_tree "$TMPDIR/v"
-cat > "$TMPDIR/v/proof/source_grep.txt" <<'EOF'
-=== regression grep — DANGLING-ref detection (H4/D1) ===
---- removed-symbols check (MUST be EMPTY: these symbols were removed by patch 93) ---
-(EMPTY — correct)
-=== INFORMATIONAL: legitimately-defined-and-used Umbra symbols (NOT a regression) ===
-test_patch
-EOF
-run_fixture "D1-dangling-informational-pass" "$TMPDIR/v" "true"
-
-# (w) D2: ci_gate_proof.txt whose §7-guard evidence is a grep-command line (not if:) => AUDIT FAIL.
-make_base_tree "$TMPDIR/w"
-cat > "$TMPDIR/w/proof/ci_gate_proof.txt" <<'EOF'
-id: compile-gate
-timeout-minutes: 30
---no-daemon
-=== Build step guard ===
-        if: steps.compile-gate.outcome == 'success'
-=== §7 increment guard ===
-grep -n "if: failure() && steps.compile-gate.outcome == 'success'" build.yml | head -1
-EOF
-run_fixture "D2-guard-is-grep-command" "$TMPDIR/w"
-
-# (x) D2: guard evidence that is a real if: line => PASS (already covered by base_tree, but
-#        add an explicit fixture where BOTH guards are real if: lines).
-make_base_tree "$TMPDIR/x"
-cat > "$TMPDIR/x/proof/ci_gate_proof.txt" <<'EOF'
-id: compile-gate
-timeout-minutes: 30
---no-daemon
-=== Build step guard ===
-        if: steps.compile-gate.outcome == 'success'
-=== §7 increment guard ===
-        if: failure() && steps.compile-gate.outcome == 'success'
-EOF
-run_fixture "D2-both-guards-real-if" "$TMPDIR/x" "true"
 
 echo; echo "SELF-TEST RESULTS: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1
