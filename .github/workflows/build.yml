@@ -990,7 +990,7 @@ jobs:
             echo "=== increment guard (real YAML if: line on the red-run counter increment step) ==="
             # Find the increment step (name contains "increment red-run counter") and print its `if:` line.
             # Avoid non-ASCII in the awk pattern for portability.
-            awk '/^- name:.*increment red-run counter/{p=1} p && /^[[:space:]]*if:/{print; exit}' .github/workflows/build.yml
+            awk '/^[[:space:]]*- name:.*increment red-run counter/{p=1} p && /^[[:space:]]*if:/{print; exit}' .github/workflows/build.yml
           } > "$BUNDLE_DIR/proof/ci_gate_proof.txt" 2>&1
           if [ ! -s "$BUNDLE_DIR/proof/ci_gate_proof.txt" ]; then
             echo "ERROR: ci_gate_proof.txt is empty"; exit 1
