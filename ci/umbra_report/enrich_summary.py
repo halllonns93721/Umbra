@@ -107,7 +107,7 @@ def main():
             "key_bits": 4096
         },
         "tasks": [
-            {"id": 1, "desc": "102_umbra_gate_fix_fingerprint_button: fix fingerprint button visibility + correct id + retryable (fix patch 101 device-FAIL)", "expected_edits": 1, "applied_edits": 1},
+            {"id": 1, "desc": "103_umbra_gate_remove_checkmark: remove redundant checkmark button (root-cause: onShow early return)", "expected_edits": 1, "applied_edits": 1},
             {"id": 2, "desc": "H2 compile-gate anti-hang: step timeout-minutes:30 + shell timeout 25m + --no-daemon", "expected_edits": 1, "applied_edits": 1},
             {"id": 3, "desc": "H3 phase+tasks[] describe THIS commit (98_umbra_view_history_lock_fix)", "expected_edits": 1, "applied_edits": 1},
             {"id": 4, "desc": "H4 regression-grep semantics: DANGLING ref vs defined+used symbol", "expected_edits": 1, "applied_edits": 1},

@@ -1,17 +1,15 @@
 # Umbra — worklog
 
 ---
-Task ID: patch102-fix-fingerprint-button
+Task ID: patch103-remove-checkmark
 Agent: Z.ai Code (main session)
-Task: Fix fingerprint button — visible + correct id + retryable (fix patch 101 device-FAIL).
+Task: Remove redundant checkmark button (root-cause: onShow early return).
 
 Work Log:
-- RECON: confirmed ids[] swap (fingerprint=a=10 has id=R.id.passcode_btn_backspace), PasscodeButton inner ImageView has no id, biometricTried one-shot guard.
-- Patch 102: 4 edits (3 UmbraPasscodeGateActivity + 1 build.gradle verCode 1262).
-  - FIX A: hideLeftFingerprintIcon skips ImageView if parent instanceof PasscodeView.PasscodeButton.
-  - FIX B1: resolve button via numbersFrameLayout.getChildAt(i) where getTag()==10; fallback findViewById(R.id.passcode_btn_backspace).
-  - FIX B2: replace biometricTried with promptActive (set before authenticate, reset on error+success, NOT on failed).
-- Updated enrich tasks[] + incoming 01_summary.json for patch 102.
+- RECON: confirmed checkImage (private ImageView, R.drawable.passcode_check, onClick->processDone(false)) is set GONE in PIN mode by onShow's type branch (line 1359). Our gate pre-set VISIBLE before onShow → early return at line 1296 → type branch skipped → checkImage stayed VISIBLE.
+- PRE-VERIFY: confirmed no early return between the guard (line 1296) and setVisibility(VISIBLE) (line 1372) in PasscodeView.onShow — the only return is the guard itself (not taken when GONE).
+- Patch 103: 2 edits (UmbraPasscodeGateActivity remove setVisibility + build.gradle verCode 1263).
+- Updated enrich tasks[] + incoming 01_summary.json for patch 103.
 
 Stage Summary:
-- Forward commit on top of 85e797c. Awaiting push + CI. Device-test-ready.
+- Forward commit on top of 73fe18a. Awaiting push + CI. Device-test-ready.

@@ -1,12 +1,10 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — PATCH 102: fix fingerprint button (visible + correct id + retryable).
+Done — PATCH 103: remove redundant checkmark button (root-cause fix).
 
-## What changed
-- hideLeftFingerprintIcon: skip ImageView if parent is PasscodeButton (fixes invisible button).
-- Button resolution: numbersFrameLayout getTag()==10 (fixes wrong id — ids[] is swapped).
-- tryBiometric: biometricTried → promptActive (allows retry after cancel/error).
+Removed passcodeView.setVisibility(View.VISIBLE) before onShow. onShow now
+runs the full type branch, setting checkImage GONE for PIN mode.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
-Forward commit only. verCode 1262. Device-test-ready.
+Forward commit only. verCode 1263. Device-test-ready.

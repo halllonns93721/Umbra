@@ -1,6 +1,6 @@
 {
-  "patch_number": 102,
-  "patch_name": "102_umbra_gate_fix_fingerprint_button",
+  "patch_number": 103,
+  "patch_name": "103_umbra_gate_remove_checkmark",
   "phase": "infra_v8.6_runner_only_compile",
   "commit": "<fill at enrich time>",
   "commit_short": "<fill at enrich time>",
