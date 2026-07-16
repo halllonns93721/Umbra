@@ -171,7 +171,7 @@ new_onresume = """    @Override
 
 s = replace_exact(s, old_onresume, new_onresume, 1, "onResume + hideLeftFingerprintIcon fix", chg)
 
-# --- FIX B2: replace tryBiometric (remove biometricTried, add promptActive) ---
+# --- FIX B2: replace tryBiometric (remove one-shot guard, add promptActive) ---
 old_trybiometric = """    private void tryBiometric() {
         if (biometricTried || done) {
             return;
@@ -229,7 +229,7 @@ old_trybiometric = """    private void tryBiometric() {
     }"""
 
 new_trybiometric = """    private void tryBiometric() {
-        // FIX B2: replace one-shot biometricTried with promptActive — allows retry after cancel/error.
+        // FIX B2: replace one-shot guard with promptActive — allows retry after cancel/error.
         if (done || promptActive) {
             return;
         }
@@ -291,10 +291,10 @@ new_trybiometric = """    private void tryBiometric() {
 
 s = replace_exact(s, old_trybiometric, new_trybiometric, 1, "tryBiometric promptActive fix", chg)
 
-# --- FIX B2: replace the biometricTried field declaration with promptActive ---
+# --- FIX B2: replace the one-shot field declaration with promptActive ---
 old_field = "    private boolean biometricTried;"
 new_field = "    private boolean promptActive;"
-s = replace_exact(s, old_field, new_field, 1, "field biometricTried → promptActive", chg)
+s = replace_exact(s, old_field, new_field, 1, "field one-shot guard -> promptActive", chg)
 
 # AFTER assertions
 if "biometricTried" in s:
