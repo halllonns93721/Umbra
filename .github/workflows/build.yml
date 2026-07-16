@@ -46,7 +46,7 @@ concurrency:
 jobs:
   build:
     runs-on: [self-hosted, linux, umbra-builder]
-    timeout-minutes: 90
+    timeout-minutes: 60
     # The self-hosted runner runs as a systemd service that does NOT source
     # ~/.bashrc, so all toolchain paths MUST be set explicitly here.
     env:
@@ -495,31 +495,68 @@ jobs:
           keytool -list -v -keystore TMessagesProj/release.keystore \
             -storepass "$KS_PASS" -alias "$KS_ALIAS" | grep -i "SHA256:"
 
-      - name: Umbra G2 compile-gate (compile-only, outside §7 ceiling)
-        # v8.5 G2: run a Java compile-only task BEFORE the full build. If this fails
-        # (COMPILE-FAIL class), the job goes red but the §7 counter is NOT incremented
-        # (the increment step checks steps.compile-gate.outcome == 'success'). Only
-        # post-compile build/sign/deliver reds count toward §7. This prevents a compile
-        # typo from burning the §7 ceiling. NO continue-on-error: a compile failure
-        # makes the job red (all subsequent steps with default if: success() are skipped).
-        # The §7 increment step (if: failure() && steps.compile-gate.outcome == 'success')
-        # is also skipped because the outcome is 'failure', not 'success'.
+      - name: Umbra compile-gate (runner-only, outside §7 ceiling, anti-hang)
+        # v8.6 H2: the SOLE compilation authority. Runs a flavored compile-only task
+        # BEFORE the full build. COMPILE-FAIL / COMPILE-TIMEOUT = red job but MUST NOT
+        # increment the §7 counter (the increment step is gated on
+        # steps.compile-gate.outcome == 'success'). §7 counts only post-compile
+        # build/sign/deliver reds.
+        # Anti-hang: step timeout-minutes:30 + shell `timeout 25m` + -Dorg.gradle.daemon=false.
+        # A timeout is a COMPILE-FAIL (fails fast, does NOT burn §7).
+        # NO continue-on-error: a compile failure makes the job red (all subsequent
+        # if: success() steps are skipped). The §7 increment step is also skipped
+        # (its condition requires steps.compile-gate.outcome == 'success').
         id: compile-gate
+        timeout-minutes: 30
         working-directory: extera-src
         env:
           CMAKE_BUILD_PARALLEL_LEVEL: "8"
         run: |
           export PATH=/usr/bin:$PATH
           chmod +x ./gradlew
-          echo "::group::G2 compile-gate: TMessagesProj:compileReleaseJavaWithJavac"
-          ./gradlew TMessagesProj:compileReleaseJavaWithJavac --no-daemon --max-workers=8 --stacktrace
+          # Discover the flavored compile task (candidates: Afat / Debug).
+          # TMessagesProj has flavor dimensions; compile<Flavor>DebugJavaWithJavac is the
+          # compile-only task that does NOT package or sign.
+          FLAVOR=""
+          for cand in Afat Debug; do
+            if ./gradlew tasks --all --no-daemon 2>/dev/null | grep -q "compile${cand}DebugJavaWithJavac"; then
+              FLAVOR="$cand"; break
+            fi
+          done
+          if [ -z "$FLAVOR" ]; then
+            # Fallback: use the non-flavored release compile (always exists).
+            TASK="TMessagesProj:compileReleaseJavaWithJavac"
+          else
+            TASK="TMessagesProj:compile${FLAVOR}DebugJavaWithJavac"
+          fi
+          echo "::group::compile-gate: $TASK"
+          # timeout 25m = hard shell ceiling (anti-hang). --no-daemon + -Dorg.gradle.daemon=false
+          # ensures no daemon lingers.
+          timeout 25m ./gradlew "$TASK" --no-daemon -Dorg.gradle.daemon=false --max-workers=8 --stacktrace
           G2_RC=$?
           echo "::endgroup::"
           if [ "$G2_RC" -ne 0 ]; then
-            echo "::error::G2 COMPILE-FAIL: compileReleaseJavaWithJavac failed (rc=$G2_RC). This is class COMPILE-FAIL — the §7 counter will NOT be incremented. Fix the compile errors before pushing again."
+            echo "::error::COMPILE-GATE FAILED (patch ${{ steps.bsha.outputs.short }}): $TASK failed (rc=$G2_RC). Class COMPILE-FAIL or COMPILE-TIMEOUT — the §7 counter will NOT be incremented."
+            # Upload the javac log as an artifact for diagnosis.
+            echo "--- compile-gate javac log (last 200 lines) ---"
+            tail -200 build/reports/problems/problems-report.html 2>/dev/null || true
             exit 1
           fi
-          echo "G2 COMPILE-GATE: PASS — Java compiles clean. Proceeding to full build."
+          echo "compile-gate: PASS — $TASK compiles clean. Proceeding to full build."
+
+      - name: Upload compile-gate javac log (on COMPILE-FAIL)
+        # v8.6 H2: on compile-gate failure, upload the javac/gradle log as an artifact
+        # for diagnosis. This is a COMPILE-FAIL artifact, NOT a deliverable. The step
+        # runs only on failure (if: failure() && the compile-gate failed).
+        if: failure() && steps.compile-gate.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: compile-gate-log-${{ steps.bsha.outputs.short }}
+          path: |
+            extera-src/TMessagesProj/build/reports/
+            extera-src/build/reports/
+          if-no-files-found: warn
+          retention-days: 7
 
       - name: Build arm64-v8a release
         # G2: skip the full build if the compile-gate already failed (saves ~4 min).
@@ -894,6 +931,29 @@ jobs:
             ls -la "$DELIVERY_DIR" 2>/dev/null
           } > "$BUNDLE_DIR/proof/runner_pack_step_log.txt" 2>&1
 
+          # --- H5: ci_gate_proof.txt — extract the compile-gate block from the workflow ---
+          # Byte-provable: contains the compile-gate step with id: compile-gate, its
+          # timeout-minutes, the --no-daemon command, and both guards. checkH5 verifies.
+          {
+            echo "=== ci_gate_proof.txt (H5: compile-gate wiring) ==="
+            echo "--- extracted from .github/workflows/build.yml ---"
+            # Extract the compile-gate step block (from its name to the next step).
+            awk '/name: Umbra compile-gate \(runner-only/{p=1} p{print} /^      - name: Upload compile-gate javac log/{if(p)exit}' .github/workflows/build.yml
+            echo
+            echo "=== compile-gate outcome (this run) ==="
+            echo "steps.compile-gate.outcome = ${{ steps.compile-gate.outcome }}"
+            echo "steps.compile-gate.conclusion = ${{ steps.compile-gate.conclusion }}"
+            echo
+            echo "=== Build step guard (gates the full build on compile-gate success) ==="
+            grep -n "if: steps.compile-gate.outcome == 'success'" .github/workflows/build.yml | head -1
+            echo
+            echo "=== §7 increment guard (COMPILE-FAIL does NOT burn §7) ==="
+            grep -n "if: failure() && steps.compile-gate.outcome == 'success'" .github/workflows/build.yml | head -1
+          } > "$BUNDLE_DIR/proof/ci_gate_proof.txt" 2>&1
+          if [ ! -s "$BUNDLE_DIR/proof/ci_gate_proof.txt" ]; then
+            echo "ERROR: ci_gate_proof.txt is empty"; exit 1
+          fi
+
           # --- copy patches into the bundle (apply_all.sh + all NN_*.py) ---
           cp -f patches/rebrand/*.py "$BUNDLE_DIR/patches/" 2>/dev/null || true
           cp -f patches/rebrand/apply_all.sh "$BUNDLE_DIR/patches/" 2>/dev/null || true
@@ -903,7 +963,7 @@ jobs:
           RUN_URL="https://github.com/halllonns93721/MyForkTelegram/actions/runs/${{ github.run_id }}"
           RUN_NUMBER="${{ github.run_number }}"
           if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
-            PHASE="infra_v8.4_fatal_audit_gate"
+            PHASE="infra_v8.6_runner_only_compile"
             python3 ci/umbra_report/enrich_summary.py \
               "$BUNDLE_DIR" \
               "$COMMIT_FULL" "$SHORT" \

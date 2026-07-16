@@ -75,62 +75,80 @@ proof/post_apply_code_regions.txt
 proof/runner_pack_step_log.txt
 proof/audit_result.txt
 proof/audit_selftest.txt
+proof/ci_gate_proof.txt
 proof/task-artifacts/*   (when a task produces one, e.g. drawer_recon.txt)
 ```
 
 ---
 
-## v8.5 Delta (G1–G3) — ACTIVE
+## v8.6 Delta (H1–H5) — ACTIVE (replaces v8.5 G1)
 
 Appended on top of v8.1–v8.4. The v8.4 checks (1–14) and schema (§3.2) are
-unchanged. v8.5 adds three discipline gates that close the "compile error ->
-§7 ceiling burn" loophole exposed by patch 96 runs #158/#159.
+unchanged. v8.6 retires the v8.5 G1 (local-compile requirement) and adds five
+discipline gates (H1–H5) that make the compile-gate runner-only + anti-hang,
+tighten the audit, and byte-prove the compile-gate wiring.
 
-### G1 — Flavored LOCAL compile before ANY Java push
+### H1 — Local compile RETIRED (compile is RUNNER-ONLY)
 
-The coding-agent sandbox lacks a full Android SDK, but it CAN run a flavored
-javac compile to catch symbol/constructor errors before pushing:
+v8.5 G1 (local flavored compile before push) is RETIRED. The coding-agent
+sandbox has NO Android SDK (per AGENTS.md §4) — there is no local Android
+compile. Compilation is verified ONLY by the CI compile-gate on the runner
+(H2). A cheap static grep sanity check before a Java push is a HINT, NOT a
+compile and NOT a gate.
+
+### H2 — CI compile-gate: runner-only, anti-hang, outside §7 ceiling
+
+The compile-gate (`id: compile-gate`) is the SOLE compilation authority. It
+runs a flavored compile-only task BEFORE the full build:
 
 ```
-cd extera-src && ./gradlew TMessagesProj:compile<Flavor>DebugJavaWithJavac --no-daemon
+timeout 25m ./gradlew TMessagesProj:compile<Flavor>DebugJavaWithJavac --no-daemon -Dorg.gradle.daemon=false
 ```
 
-Candidate flavors: `Afat` / `Debug` (read from the tree). The agent MUST run
-this (or the compile-gate G2 below) before every push that touches `.java`
-files. Never push non-compiling Java. If the local compile is unavailable
-(sandbox limitation), the agent MUST at minimum verify every import resolves
-and every constructor signature matches by grep against the cloned source tree.
+- Step `timeout-minutes: 30` (GitHub Actions step timeout).
+- Shell `timeout 25m` (hard shell ceiling — anti-hang).
+- `--no-daemon -Dorg.gradle.daemon=false` (no lingering daemon).
+- Job-level `timeout-minutes: 60`.
+- Flavor discovery: candidates `Afat` / `Debug`; fallback `compileReleaseJavaWithJavac`.
 
-### G2 — CI compile-gate OUTSIDE the §7 ceiling
+A compile failure or timeout is class **`COMPILE-FAIL`** / **`COMPILE-TIMEOUT`**:
+it produces a red job + a javac-log artifact, but MUST NOT increment the §7
+counter. The §7 counter counts only POST-COMPILE build/sign/deliver reds. The
+§7-increment step is gated on `if: failure() && steps.compile-gate.outcome == 'success'`.
+A timeout is a COMPILE-FAIL (fails fast, does NOT burn §7).
 
-A compile failure (`compileReleaseJavaWithJavac` / `compile<Flavor>DebugJavaWithJavac`)
-is class **`COMPILE-FAIL`**: it produces a red job + an artifact, but it MUST
-NOT increment the §7 red counter. The §7 counter counts only POST-COMPILE
-build/sign/deliver reds (signing, APK production, audit, delivery). This
-prevents a compile typo from burning the §7 ceiling.
+### H3 — phase + tasks[] describe THIS commit
 
-Implementation (workflow): the `if: failure()` counter-increment step must
-skip when the failing step is the compile step. (Not yet wired in the v8.4
-workflow — this is the v8.5 infra delta to implement.)
+`01_summary.json` phase + `tasks[]` MUST describe THIS commit's actual work
+(never a copied task-list from a previous phase). The audit (checkH3) requires
+`tasks[]` to be a non-empty list with >=1 `desc` referencing PATCH_MAX or the
+v8.6 work (infra/compile/audit/gate/h1-h5). The phase must differ from the
+previous report's unless a genuine continuation. Phase must be
+`infra_v8.6_...` (v8.4/v8.5 are stale on a v8.6 run).
 
-### G3 — §7 counter integrity (runner-owned, human-only reset)
+### H4 — regression-grep semantics (DANGLING vs defined+used)
 
-The §7 red counter lives at
-`/home/nikit/umbra_deliverables/red_counter_<branch>_<PATCH>.txt` on the WSL
-runner. The coding agent CANNOT see, read, or reset it (the sandbox cannot
-access `/home/nikit`). Reset is HUMAN-ONLY via `umbra-reset-red.sh`:
+Regression greps must distinguish a **DANGLING ref** (symbol used but not
+defined = FAIL) from a symbol legitimately **defined AND used** (fine). The
+removed App-Lock symbols (`rowAppLock`, `rowInstantLock`, `UmbraAppLock`,
+`UmbraInstantLock`) must NOT reappear (word-boundary match). But a symbol like
+`openUmbraLockScreenCallPerm` that IS defined AND used is FINE — word-boundary
+grep ensures `\bUmbraAppLock\b` does not match it. No "MUST be EMPTY" proof
+section that is routinely non-empty on green — the workflow must not label a
+section "MUST be EMPTY" when a legitimate symbol legitimately appears there.
 
-```bash
-# guardrailed (reason + daily cap + audit log):
-./umbra-reset-red.sh <PATCH> "reason"
-# or manual:
-echo 0 > /home/nikit/umbra_deliverables/red_counter_rebrand_umbra_<PATCH>.txt
-```
+### H5 — proof/ci_gate_proof.txt (byte-provable compile-gate wiring)
 
-`umbra-reset-red.sh` lives in `/home/nikit/umbra_deliverables/`
-(`MAX_PER_DAY=2`, audit log -> `red_counter_reset.log`). The agent must NEVER
-bypass, weaken, or delete the gate. At the ceiling (2 reds) -> STOP +
-escalate to the human.
+The pack step generates `proof/ci_gate_proof.txt` by extracting the compile-gate
+block from `.github/workflows/build.yml`. The audit (checkH5) requires it to
+contain:
+- `id: compile-gate`
+- a `timeout-minutes:` on that step
+- `--no-daemon`
+- BOTH `steps.compile-gate.outcome == 'success'` guards (the Build step guard
+  AND the §7-increment guard)
+
+Missing any => AUDIT FAIL. The file is added to the §4.1 manifest allowlist.
 
 ### §7 counter reset (human only, on WSL)
 
@@ -141,4 +159,5 @@ echo 0 > /home/nikit/umbra_deliverables/red_counter_rebrand_umbra_<PATCH>.txt
 ./umbra-reset-red.sh <PATCH> "reason"
 ```
 `umbra-reset-red.sh` lives in `/home/nikit/umbra_deliverables/` (MAX_PER_DAY=2,
-audit -> `red_counter_reset.log`).
+audit -> `red_counter_reset.log`). The agent must NEVER bypass, weaken, or
+delete the gate. At the ceiling (2 reds) -> STOP + escalate to the human.

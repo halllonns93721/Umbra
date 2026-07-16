@@ -43,7 +43,7 @@ make_base_tree() {
 {
   "patch_number": 94,
   "patch_name": "test_patch",
-  "phase": "infra_v8.4_test",
+  "phase": "infra_v8.6_test",
   "commit": "abcdef1234567890abcdef1234567890abcdef12",
   "commit_short": "abcdef1",
   "branch": "rebrand/umbra",
@@ -56,7 +56,7 @@ make_base_tree() {
   "apk_sha256": "deadbeef",
   "apk_filename": "umbra-v12.8.1-1255-arm64-v8a.apk",
   "signing": {"scheme_v2": true, "cert_sha256": "49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb", "key_algo": "RSA", "key_bits": 4096},
-  "tasks": [{"id": 1, "desc": "test", "expected_edits": 1, "applied_edits": 1}]
+  "tasks": [{"id": 1, "desc": "test_patch infra compile-gate audit work", "expected_edits": 1, "applied_edits": 1}]
 }
 EOF
     # Narrative carries a real "CI run:" line with run_number (#1) — F7b.
@@ -91,7 +91,22 @@ EOF
     echo "test_patch" > "$dir/proof/source_grep.txt"
     echo "test_patch" > "$dir/proof/post_apply_code_regions.txt"
     # runner_pack_step_log.txt "Resolved APK" is under umbra_deliverables/<NNN>/ (F4).
-    printf '=== Pack step runner log (v8.4) ===\nResolved APK (THIS run): /home/nikit/umbra_deliverables/001/umbra-v12.8.1-1255-arm64-v8a.apk\nAPK sha256: deadbeef\n' > "$dir/proof/runner_pack_step_log.txt"
+    printf '=== Pack step runner log (v8.6) ===\nResolved APK (THIS run): /home/nikit/umbra_deliverables/001/umbra-v12.8.1-1255-arm64-v8a.apk\nAPK sha256: deadbeef\n' > "$dir/proof/runner_pack_step_log.txt"
+    # H5: ci_gate_proof.txt — contains the compile-gate wiring markers.
+    cat > "$dir/proof/ci_gate_proof.txt" <<'CGEOF'
+=== ci_gate_proof.txt (H5: compile-gate wiring) ===
+      - name: Umbra compile-gate (runner-only, outside §7 ceiling, anti-hang)
+        id: compile-gate
+        timeout-minutes: 30
+        run: |
+          timeout 25m ./gradlew TMessagesProj:compileAfatDebugJavaWithJavac --no-daemon -Dorg.gradle.daemon=false
+=== compile-gate outcome (this run) ===
+steps.compile-gate.outcome = success
+=== §7 increment guard ===
+if: failure() && steps.compile-gate.outcome == 'success'
+=== Build step guard ===
+if: steps.compile-gate.outcome == 'success'
+CGEOF
     # audit_result.txt is NOT created here — the audit no longer reads it (F2).
     echo "echo test" > "$dir/patches/apply_all.sh"
 }
@@ -208,6 +223,47 @@ SELF-TEST OK: F3-forbidden-name-in-proof
 SELF-TEST RESULTS: 15 passed, 0 failed
 EOF
 run_fixture_verify "1a-collision-green-audit-selftest-has-AUDIT-FAIL" "$TMPDIR/o" "true"
+
+# (p) H3: tasks[] is a copied/stale list with NO desc referencing PATCH_MAX or v8.6 work.
+#     The audit must FAIL (tasks[] does not describe THIS commit).
+make_base_tree "$TMPDIR/p"
+python3 -c 'import json; d=json.load(open("'$TMPDIR'/p/01_summary.json")); d["tasks"]=[{"id":1,"desc":"unrelated stale task from a prior phase","expected_edits":1,"applied_edits":1}]; json.dump(d,open("'$TMPDIR'/p/01_summary.json","w"),indent=2)'
+run_fixture "H3-stale-tasks-no-patchmax" "$TMPDIR/p"
+
+# (q) H4: source_grep.txt contains a "MUST be EMPTY" section that is non-empty
+#     because a LEGITIMATE symbol (openUmbraLockScreenCallPerm) is present.
+#     This is a doc/proof mismatch — the audit must NOT false-fail on the symbol
+#     (it's defined+used), but the workflow should not label it "MUST be EMPTY".
+#     Here we test that a legitimately-present symbol does NOT trigger check12
+#     (the symbol is NOT one of the removed App-Lock tokens). The base tree
+#     already has a clean source_grep; this fixture PASSES (known-good).
+make_base_tree "$TMPDIR/q"
+printf 'test_patch\nopenUmbraLockScreenCallPerm (defined+used, legitimate)\n' > "$TMPDIR/q/proof/source_grep.txt"
+run_fixture "H4-legitimate-symbol-not-regression" "$TMPDIR/q" "true"
+
+# (r) H5: ci_gate_proof.txt MISSING — audit must FAIL.
+make_base_tree "$TMPDIR/r"; rm "$TMPDIR/r/proof/ci_gate_proof.txt"
+run_fixture "H5-missing-ci-gate-proof" "$TMPDIR/r"
+
+# (s) H5: ci_gate_proof.txt present but MISSING --no-daemon — audit must FAIL.
+make_base_tree "$TMPDIR/s"
+cat > "$TMPDIR/s/proof/ci_gate_proof.txt" <<'EOF'
+id: compile-gate
+timeout-minutes: 30
+steps.compile-gate.outcome == 'success'
+steps.compile-gate.outcome == 'success'
+EOF
+run_fixture "H5-missing-no-daemon" "$TMPDIR/s"
+
+# (t) H5: ci_gate_proof.txt present but only ONE guard (needs BOTH) — audit must FAIL.
+make_base_tree "$TMPDIR/t"
+cat > "$TMPDIR/t/proof/ci_gate_proof.txt" <<'EOF'
+id: compile-gate
+timeout-minutes: 30
+--no-daemon
+if: steps.compile-gate.outcome == 'success'
+EOF
+run_fixture "H5-only-one-guard" "$TMPDIR/t"
 
 echo; echo "SELF-TEST RESULTS: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1

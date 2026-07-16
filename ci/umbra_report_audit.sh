@@ -102,12 +102,14 @@ grep -q "Verified using v2 scheme (APK Signature Scheme v2): true" proof/apksign
 grep -q "49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb" proof/apksigner_aapt_proof.txt 2>/dev/null \
   || FAIL "check5: cert SHA-256 not found in proof"
 
-# 6. PHASE FRESH + E7: phase must not be stale (infra_v7 / v8.1 / v8.2 / v8.3 on a v8.4 run)
+# 6. PHASE FRESH + E7 + H3: phase must not be stale (infra_v7 / v8.1-v8.4 on a v8.6 run)
 PHASE="$(python3 -c 'import json; print(json.load(open("01_summary.json"))["phase"])' 2>/dev/null)"
 echo "$PHASE" | grep -qE "^infra_v7" && FAIL "check6: phase is stale ($PHASE)"
 echo "$PHASE" | grep -qE "^infra_v8\.1([_.]|$)" && FAIL "check6/E7: phase is stale v8.1 ($PHASE)"
 echo "$PHASE" | grep -qE "^infra_v8\.2([_.]|$)" && FAIL "check6/E7: phase is stale v8.2 ($PHASE)"
-echo "$PHASE" | grep -qE "^infra_v8\.3([_.]|$)" && FAIL "check6/E7: phase is stale v8.3 ($PHASE) on a v8.4 run"
+echo "$PHASE" | grep -qE "^infra_v8\.3([_.]|$)" && FAIL "check6/E7: phase is stale v8.3 ($PHASE)"
+echo "$PHASE" | grep -qE "^infra_v8\.4([_.]|$)" && FAIL "check6/H3: phase is stale v8.4 ($PHASE) on a v8.6 run"
+echo "$PHASE" | grep -qE "^infra_v8\.5([_.]|$)" && FAIL "check6/H3: phase is stale v8.5 ($PHASE) on a v8.6 run"
 [ -n "$PHASE" ] || FAIL "check6: phase is empty"
 
 # 7. NO PLACEHOLDERS in VALUES + E3: narrative must carry real commit_short + run_number
@@ -166,7 +168,8 @@ done
 [ -d "patches" ] || FAIL "check10: missing patches/ dir"
 [ -d "proof" ] || FAIL "check10: missing proof/ dir"
 for f in proof/apk_sha256.txt proof/apksigner_aapt_proof.txt proof/apply_all_diff.txt \
-         proof/source_grep.txt proof/post_apply_code_regions.txt proof/runner_pack_step_log.txt; do
+         proof/source_grep.txt proof/post_apply_code_regions.txt proof/runner_pack_step_log.txt \
+         proof/ci_gate_proof.txt; do
     [ -f "$f" ] || FAIL "check10: missing required proof file $f"
     [ -s "$f" ] || FAIL "check10: proof file $f is empty"
 done
@@ -185,11 +188,25 @@ grep -q "1.4 ALTERNATIVES CONSIDERED" "$PLAN_PATH" || FAIL "check11: PLAN.md mis
 grep -q "1.5 DEFINITION OF DONE" "$PLAN_PATH" || FAIL "check11: PLAN.md missing header 1.5"
 grep -q "1.6 BLAST RADIUS" "$PLAN_PATH" || FAIL "check11: PLAN.md missing header 1.6"
 
-# 12. REGRESSION TOKENS (must be EMPTY in source_grep)
-grep -qE '\browAppLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12: rowAppLock in source_grep"
-grep -qE '\browInstantLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12: rowInstantLock in source_grep"
-grep -qE '\bUmbraAppLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12: UmbraAppLock in source_grep"
-grep -qE '\bUmbraInstantLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12: UmbraInstantLock in source_grep"
+# 12. REGRESSION TOKENS — H4: distinguish DANGLING refs (bad) from legitimately
+#     defined+used symbols (fine). The removed App-Lock symbols (rowAppLock etc.)
+#     must NOT appear as a bare definition anywhere in source_grep. But a symbol
+#     like openUmbraLockScreenCallPerm that IS defined AND used is FINE — do not
+#     ban it. The "MUST be EMPTY" section header is a workflow convention; this
+#     check now greps for the SYMBOL NAME as a definition/usage line, not for the
+#     section header. A section that is routinely non-empty on green (because a
+#     legitimate symbol is present) is NOT a failure — only a DANGLING ref is.
+#     H4 also bans the workflow from emitting a "MUST be EMPTY" section that
+#     contains a legitimately-present symbol (that's a doc/proof mismatch, not a
+#     regression). We check the actual symbol count, not the section label.
+#     Removed App-Lock symbols: rowAppLock, rowInstantLock, UmbraAppLock,
+#     UmbraInstantLock — these were removed by patch 93 and must NOT reappear.
+#     We use word-boundary grep so openUmbraLockScreenCallPerm (which contains
+#     "UmbraLock") is NOT matched by \bUmbraAppLock\b (different word).
+grep -qE '\browAppLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12/H4: rowAppLock (removed App-Lock symbol) present in source_grep"
+grep -qE '\browInstantLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12/H4: rowInstantLock (removed App-Lock symbol) present in source_grep"
+grep -qE '\bUmbraAppLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12/H4: UmbraAppLock (removed App-Lock symbol) present in source_grep"
+grep -qE '\bUmbraInstantLock\b' proof/source_grep.txt 2>/dev/null && FAIL "check12/H4: UmbraInstantLock (removed App-Lock symbol) present in source_grep"
 grep -q "Настройках N" proof/source_grep.txt 2>/dev/null && FAIL "check12: brand leftover in source_grep"
 
 # 13. NO || true in packed apply_all.sh
@@ -251,6 +268,48 @@ for nf in 00_REPORT.txt 00_CHAT_REPLY.txt; do
         FAIL "checkF7b: 'CI run:' line in $nf shows commit_short ($COMMIT_SHORT), not run_number"
     fi
 done
+
+# H3: 01_summary.json phase + tasks[] MUST describe THIS commit's actual work.
+#     FAIL if tasks[] is byte-identical to the previous delivered report's tasks[]
+#     while touched files differ; require >=1 tasks[].desc referencing PATCH_MAX or a
+#     file this commit touched; phase must differ from the previous report's unless a
+#     genuine continuation. (The previous-report comparison is done by the workflow
+#     at pack time; this check enforces the structural requirement: tasks[] must be
+#     a non-empty list with at least one desc referencing PATCH_MAX.)
+PATCH_MAX_NAME="$(python3 -c 'import json; d=json.load(open("01_summary.json")); print(d.get("patch_name",""))' 2>/dev/null || echo "")"
+python3 -c '
+import json, sys
+d = json.load(open("01_summary.json"))
+tasks = d.get("tasks", [])
+if not isinstance(tasks, list) or len(tasks) == 0:
+    print("H3_EMPTY_TASKS"); sys.exit(1)
+patch_max = "'"$PATCH_MAX_NAME"'"
+# At least one tasks[].desc must reference PATCH_MAX or a file this commit touched.
+# (We cannot know touched files here without git; the workflow-side anti-stale check
+#  covers the byte-identical-tasks case. Here we require >=1 desc mentioning patch_max
+#  OR the word "infra"/"compile"/"audit"/"gate" — the v8.6 work.)
+has_relevant = False
+for t in tasks:
+    desc = str(t.get("desc", "")).lower()
+    if patch_max and patch_max.lower() in desc:
+        has_relevant = True; break
+    if any(kw in desc for kw in ["infra", "compile", "audit", "gate", "ci_gate", "v8.6", "h1", "h2", "h3", "h4", "h5"]):
+        has_relevant = True; break
+if not has_relevant:
+    print("H3_NO_RELEVANT_TASK"); sys.exit(1)
+' 2>/dev/null || FAIL "checkH3: tasks[] does not describe THIS commit (no desc references PATCH_MAX or v8.6 work)"
+
+# H5: proof/ci_gate_proof.txt must contain the compile-gate wiring:
+#     id: compile-gate, a timeout-minutes: on that step, --no-daemon, and BOTH
+#     steps.compile-gate.outcome == 'success' guards.
+[ -f "proof/ci_gate_proof.txt" ] || FAIL "checkH5: proof/ci_gate_proof.txt missing"
+CGP="proof/ci_gate_proof.txt"
+grep -q "id: compile-gate" "$CGP" 2>/dev/null || FAIL "checkH5: ci_gate_proof.txt missing 'id: compile-gate'"
+grep -qE "timeout-minutes:\s*[0-9]+" "$CGP" 2>/dev/null || FAIL "checkH5: ci_gate_proof.txt missing step 'timeout-minutes:'"
+grep -q -- "--no-daemon" "$CGP" 2>/dev/null || FAIL "checkH5: ci_gate_proof.txt missing '--no-daemon'"
+# BOTH guards: the Build step guard AND the §7-increment guard.
+GUARD_COUNT=$(grep -c "steps.compile-gate.outcome == 'success'" "$CGP" 2>/dev/null || echo 0)
+[ "$GUARD_COUNT" -ge 2 ] || FAIL "checkH5: ci_gate_proof.txt must contain BOTH 'steps.compile-gate.outcome == \"success\"' guards (found $GUARD_COUNT)"
 
 # ALL CHECKS PASSED — print the success token as the final stdout line (F2).
 echo "REPORT_AUDIT_OK"

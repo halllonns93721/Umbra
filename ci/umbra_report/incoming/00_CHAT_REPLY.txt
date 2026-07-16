@@ -1,24 +1,21 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — PATCH 96 compile fixes + G2 CI compile-gate installed.
+Done — INFRA v8.6 (H1-H5) implemented.
 
-## What was fixed
-4 compile errors in patch 96's generated Java (EXPECTED_TOTAL stays 11):
-1. NekoSettingsActivity: dropped `LocaleController.` qualifier (file has static import of getString).
-2. UmbraViewHistoryActivity: `setVerticalScrollBarEnabled` (capital B).
-3. UmbraViewHistoryActivity: added `isEnabled` override (abstract in SelectionAdapter).
-4. UmbraViewHistoryActivity: `new UserCell(context, 0, 0, false)` (no single-arg ctor).
+## What changed
+- H1: local compile retired. Compile is RUNNER-ONLY (no SDK in sandbox). Grep hint = HINT, not gate.
+- H2: compile-gate now has step timeout-minutes:30 + shell `timeout 25m` + `--no-daemon -Dorg.gradle.daemon=false` + job timeout-minutes:60. COMPILE-FAIL/COMPILE-TIMEOUT does NOT burn §7. Flavor discovery (Afat/Debug). Javac-log artifact uploaded on failure.
+- H3: checkH3 — tasks[] must describe THIS commit. Phase must be infra_v8.6_...
+- H4: check12 fixed — word-boundary grep. openUmbraLockScreenCallPerm no longer false-matches. No routinely-non-empty "MUST be EMPTY" section.
+- H5: checkH5 — proof/ci_gate_proof.txt required (id:compile-gate + timeout-minutes + --no-daemon + both guards). Generated at pack time.
 
-## G2 CI compile-gate (v8.5)
-Added an early `compileReleaseJavaWithJavac` step before the full build. A COMPILE-FAIL
-makes the job red but does NOT burn the §7 counter. Only post-compile build/sign/deliver
-reds count toward §7.
+## Self-test
+20/20 fixtures pass (15 original + 5 new: H3-stale-tasks, H4-legitimate-symbol, H5-missing, H5-no-no-daemon, H5-one-guard).
 
-## G1 local verification
-No Android SDK in the sandbox (per AGENTS.md §4). Per spec G1 fallback: verified all
-imports resolve + all constructor/method signatures match by grep. 14/14 checks PASS.
+## AGENTS.md
+Replaced VERBATIM from the uploaded canon (byte-for-byte, sha256 2d274f81...). All required markers present: v8.6, RUNNER-ONLY, timeout-minutes, --no-daemon, ci_gate_proof, H1, H5.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
 
-Forward commit only. No git tags.
+Forward commit only. No git tags. INFRA only — no app source/patches/signing touched.

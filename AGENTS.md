@@ -34,8 +34,8 @@
 - User (kalokesis): owner, decisions, owns the WSL runner + test device.
 - Notion AI: docs, analysis, English prompts/reports, phase logging.
 - Coding agent (Z.AI/GLM): writes patches in its own sandbox, pushes, runs CI.
-- Loop: RECON-FIRST -> STOP on anchor mismatch -> patch -> LOCAL COMPILE ->
-  forward push -> CI -> verify BUNDLE BYTES -> phase log.
+- Loop: RECON-FIRST -> STOP on anchor mismatch -> patch -> static sanity hint ->
+  forward push -> CI compile-gate -> verify BUNDLE BYTES -> phase log.
 
 ---
 
@@ -51,7 +51,7 @@
 8. RECON-FIRST: verify anchors against the apply-time tree; STOP + escalate on any mismatch.
 9. Hard-assert edit counts (EXPECTED_TOTAL) after every patch.
 10. §7 red-counter ceiling = 2 honest reds -> STOP + escalate. Never bypass or weaken a gate.
-11. Budget = $0.
+11. Budget = \$0.
 12. Declare AI-Skills usage every turn (Notion AI side).
 
 ---
@@ -65,8 +65,9 @@
   it cannot see `/home/nikit`.
 - User WSL (`nikit@LytFer`): the self-hosted GitHub Actions runner. Android SDK
   and real builds live ONLY here. Reachable only via `push -> CI`.
-- Consequence: compile errors surface as red CI one-per-push unless you run a
-  local compile first (see G1).
+- Consequence: there is NO local Android compile (no SDK in the agent sandbox).
+  Compilation is verified ONLY by the CI compile-gate on the runner (see §6 H2).
+  A cheap static grep sanity check before a Java push is a HINT, not a compile.
 
 ---
 
@@ -75,7 +76,7 @@
 - AGP 9.2.1 / Gradle 9.6.0 / NDK 27.2.12479018 / compileSdk 36 / minSdk 27 /
   targetSdk 36 / JDK 21.
 - Flavored compile task: `compile<Flavor>DebugJavaWithJavac` (candidates Afat/Debug).
-- verCode: was 1255 -> patch 96 bumps to 1256.
+- verCode: patch 96 bumped 1255 -> 1256 (delivered).
 - Signing — DO NOT TOUCH: v2, alias `umbra`, cert
   `49:39:4F:F6:3D:8D:B5:24:FF:E9:82:6F:58:B7:97:48:1A:5D:C5:1D:27:20:C2:97:8F:3A:3F:BD:51:88:D7:FB`,
   RSA 4096.
@@ -83,7 +84,7 @@
 
 ---
 
-## 6. INFRA contract (active = v8.5)
+## 6. INFRA contract (active = v8.6)
 
 Canonical spec = `ci/UMBRA_REPORT_SPEC.md`. Delta series:
 
@@ -91,16 +92,31 @@ Canonical spec = `ci/UMBRA_REPORT_SPEC.md`. Delta series:
   self-reference, one canonical APK name, delivery-dir only + `delivered sha ==
   summary`, §7/tip-commit amend-detector, real diff no padding, orphans wired +
   CI run_number.
-- v8.5 (G1-G3, ACTIVE):
-  - G1 — full flavored LOCAL compile in the agent sandbox before ANY Java push
-    (`compile<Flavor>DebugJavaWithJavac`). Never push non-compiling Java.
-  - G2 — CI compile-gate OUTSIDE the §7 ceiling. A compile failure is class
-    `COMPILE-FAIL` (artifact + red job) but MUST NOT increment the §7 counter.
-    §7 counts only post-compile build/sign/deliver reds.
+- v8.5 (G2-G3) + v8.6 (H1-H5, ACTIVE):
+  - COMPILE IS RUNNER-ONLY. There is NO local Android compile (agent sandbox has
+    no SDK). v8.5 G1 (local compile before push) is RETIRED by v8.6 H1. Before a
+    Java push you MAY run a cheap static grep sanity hint — it is NOT a compile
+    and NOT a gate.
+  - G2/H2 — the CI compile-gate is the SOLE compilation authority, OUTSIDE the
+    §7 ceiling. A compile failure is class `COMPILE-FAIL` (javac artifact + red
+    job) but MUST NOT increment the §7 counter; §7 counts only post-compile
+    build/sign/deliver reds. The compile-gate MUST NOT hang: step
+    `timeout-minutes: 30`, shell `timeout 25m ./gradlew ... --no-daemon`,
+    `-Dorg.gradle.daemon=false`, job `timeout-minutes: 60`. A timeout is a
+    COMPILE-FAIL (fails fast, does NOT burn §7).
   - G3 — §7 counter integrity: runner-owned `red_counter_<branch>_<PATCH>.txt`.
     The agent cannot see or reset it. Human-only reset via `umbra-reset-red.sh`
     (mandatory reason, cap 2/patch/day, audit log). Agent must never bypass or
     weaken the gate; at the ceiling -> STOP + escalate.
+  - H3 — `01_summary.json` phase + tasks[] MUST describe THIS commit's actual
+    work (never a copied task-list from a previous phase).
+  - H4 — regression greps must distinguish a DANGLING ref (bad) from a symbol
+    legitimately defined AND used (fine); no "MUST be EMPTY" proof section that
+    is routinely non-empty on green.
+  - H5 — pack `proof/ci_gate_proof.txt` with the compile-gate step block
+    (`id: compile-gate`, its `timeout-minutes`, the `--no-daemon` command, and
+    both `steps.compile-gate.outcome == 'success'` guards) so the wiring is
+    byte-provable.
 
 ### §7 red-counter reset (human only, on WSL)
 ```bash
@@ -120,7 +136,7 @@ audit -> `red_counter_reset.log`).
 Patches 92-94 closed; patch 95 CANCELLED (device-verified). Peer View History
 privacy will later hide behind App Lock.
 
-### Peer View History — ACTIVE (P1, patch 96)
+### Peer View History — ACTIVE (P1, patch 96) — GREEN #160, pending device test
 Umbra-only local log. Users + groups + channels in ONE mixed list
 (participant-cell style: avatar + title + subtitle).
 - OUTGOING opens only ("who viewed me" is out of scope).
@@ -173,22 +189,19 @@ Full GitHub repo-page rebrand is deferred.
   from §5), aapt badging (versionCode, package=one.umbra.app).
 - `delivered sha256 == summary sha256`. APK is NOT placed inside the report zip.
   Delivery dir only: `/home/nikit/umbra_deliverables/<NNN>/`.
-- Last green before patch 96: #157 `6ae2e6f` (v8.4), APK
-  `umbra-v12.8.1-1255-arm64-v8a.apk`
-  sha `5a7f47512e70a76a54ecf4ea2b8fd8faac2a56748f8efeac27e9a966ac3459e8`.
+- Patch 96 GREEN: #160 `6c78a4b`, APK `umbra-v12.8.1-1256-arm64-v8a.apk`
+  sha `2d3ed2b4462d9cf869cb41eed376d5168634855f5ef653c4b782afdb7bf91e63`
+  (delivery dir 002; verified 4x in report + runner .bat VERIFY OK).
 
 ---
 
 ## 9. Current status (16 Jul 2026)
 
-- Patch 96 (Peer View History): 2 honest reds (#158 `92adf3b`, #159 `8aecbea`)
-  -> was HARD-STOP. §7 counter reset by the user.
-- 4 verified compile fixes ready:
-  1. NekoSettingsActivity ~445: use static `getString(R.string.UmbraViewHistory)`
-     (drop `LocaleController.` qualifier; file has the static import).
-  2. UmbraViewHistoryActivity ~89: `setVerticalScrollBarEnabled(true)` (capital B).
-  3. UmbraViewHistoryActivity ~172: add
-     `@Override public boolean isEnabled(RecyclerView.ViewHolder holder){return true;}`.
-  4. UmbraViewHistoryActivity ~198: `new UserCell(context, 0, 0, false)`.
-  These edit patch 96's own generated content -> EXPECTED_TOTAL stays 11.
-- Next: forward-fix red #2 + compile-gate; then verify bytes; then log Phase 38.
+- Patch 96 (Peer View History): HONEST GREEN on #160 `6c78a4b` (fix red #2 + the
+  G2 compile-gate). BUNDLE BYTES verified; signing untouched; EXPECTED_TOTAL=11.
+- Archive audit surfaced 4 doc/infra nuances -> fixed in v8.6 (H1-H5): local
+  compile retired (RUNNER-ONLY compile + hard anti-hang timeout), summary must
+  match the commit, regression-grep semantics, compile-gate wiring byte-provable.
+- Next: implement v8.6 (H1-H5) in the workflow + audit, sync
+  `ci/UMBRA_REPORT_SPEC.md` with this file, then DEVICE TEST on the Tecno Pova 5,
+  then log Phase 38.

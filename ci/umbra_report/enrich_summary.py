@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
 """
-enrich_summary.py v8.4 — Enrich 01_summary.json AND narrative files with real build facts.
+enrich_summary.py v8.6 — Enrich 01_summary.json AND narrative files with real build facts.
 
 E1: Canonical APK filename (umbra-v<vn>-<vc>-arm64-v8a.apk).
 E2: Reject non-canonical names (NagramX-*, MyForkTelegram-*, parentheses).
 E3: Write real commit_short/ci_run_url/run_number into 00_REPORT.txt AND 00_CHAT_REPLY.txt.
-E7: Include tasks[] in 01_summary.json; phase = infra_v8.4_...
+E7: Include tasks[] in 01_summary.json; phase = infra_v8.6_...
 F7: The narrative "CI run:" line MUST carry run_number (+ ci_run_url), NOT the
     commit short SHA. The "Commit:" line carries commit_short.
+H3: tasks[] describes THIS commit's actual work (not copied from a prior phase).
 
 Reads ci/umbra_report/incoming/{01_summary.json,00_REPORT.txt,00_CHAT_REPLY.txt} as templates,
 fills canonical fields from CLI args, writes atomically (temp+fsync+replace),
@@ -106,13 +107,11 @@ def main():
             "key_bits": 4096
         },
         "tasks": [
-            {"id": 1, "desc": "F1 audit gate is fatal — nonzero audit turns CI red; no set +e wrap", "expected_edits": 1, "applied_edits": 1},
-            {"id": 2, "desc": "F2 audit no longer self-references audit_result.txt; REPORT_AUDIT_OK written only on full success", "expected_edits": 1, "applied_edits": 1},
-            {"id": 3, "desc": "F3 one canonical APK name at build time across all proof files", "expected_edits": 1, "applied_edits": 1},
-            {"id": 4, "desc": "F4 delivery dir is the only APK source; delivered sha256 == summary", "expected_edits": 1, "applied_edits": 1},
-            {"id": 5, "desc": "F5 §7 2-red hard-stop gate + no amended/force-pushed history + anti-stale only on touched files", "expected_edits": 1, "applied_edits": 1},
-            {"id": 6, "desc": "F6 apply_all_diff shows real PATCH_MAX introduction diff, no padding", "expected_edits": 1, "applied_edits": 1},
-            {"id": 7, "desc": "F7 no orphan patches; CI run field carries run_number not commit_short", "expected_edits": 1, "applied_edits": 1}
+            {"id": 1, "desc": "H1 retire local-compile requirement — compile is RUNNER-ONLY (no SDK in agent sandbox)", "expected_edits": 1, "applied_edits": 1},
+            {"id": 2, "desc": "H2 compile-gate anti-hang: step timeout-minutes:30 + shell timeout 25m + --no-daemon + -Dorg.gradle.daemon=false + job timeout-minutes:60; COMPILE-FAIL/COMPILE-TIMEOUT does NOT increment §7", "expected_edits": 1, "applied_edits": 1},
+            {"id": 3, "desc": "H3 phase+tasks[] describe THIS commit (not copied from a prior phase)", "expected_edits": 1, "applied_edits": 1},
+            {"id": 4, "desc": "H4 regression-grep semantics: distinguish DANGLING ref (bad) from defined+used symbol (fine); no routinely-non-empty MUST-be-EMPTY section", "expected_edits": 1, "applied_edits": 1},
+            {"id": 5, "desc": "H5 proof/ci_gate_proof.txt packed with id:compile-gate + timeout-minutes + --no-daemon + both outcome guards", "expected_edits": 1, "applied_edits": 1}
         ]
     }
 
