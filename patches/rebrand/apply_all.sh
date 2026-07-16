@@ -48,6 +48,7 @@ for step in \
   96_peer_view_history \
   97_umbra_view_history_lock \
   98_umbra_view_history_lock_fix \
+  99_umbra_view_history_gate_fragment \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then

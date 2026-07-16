@@ -1,17 +1,17 @@
-# REPORT — Umbra PATCH 98: Fix View History lock gate (one-shot local delegate)
+# REPORT — Umbra PATCH 99: Fragment-based passcode gate (fix patch 98 Dialog ANR)
 
-## Root cause (patch 97 shipped GREEN but feature broken)
-Patch 97 set SharedConfig.appLocked = true + showPasscodeActivity. This locks the
-ENTIRE app and there is NO code path to open UmbraViewHistoryActivity after auth.
-Result: infinite loop — History screen UNREACHABLE while lock is ON.
+## Root cause (patch 98 on-device failures)
+PasscodeViewDialog (standalone Dialog) cannot host the biometric prompt, is not
+cancelable via Back, and presentFragment from the dialog delegate tears down the
+activity. Result: ANR on biometric, stuck on cancel, app closes on success.
 
 ## Fix
-Replace the broken gate with a ONE-SHOT PasscodeViewDialog:
-- Create PasscodeViewDialog (Dialog wrapping stock PasscodeView).
-- Set LOCAL delegate: didAcceptedPassword -> dismiss dialog + presentFragment.
-- Cancel/back -> dialog dismisses without opening (stock onBackPressed).
-- Does NOT set SharedConfig.appLocked. Does NOT lock the whole app.
-- Biometric + passcode fallback handled by stock PasscodeView.
+Replace Dialog with UmbraPasscodeGateActivity (BaseFragment hosting stock PasscodeView):
+- Back cancels the gate (finishFragment) — no lock, no ANR.
+- Biometric works (LaunchActivity.instance available from fragment).
+- Success: presentFragment(UmbraViewHistoryActivity, true) — removeLast pops the gate.
+- FLAG_SECURE on the gate too (recents blanked).
+- Also gates turning the toggle OFF behind the same passcode.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)

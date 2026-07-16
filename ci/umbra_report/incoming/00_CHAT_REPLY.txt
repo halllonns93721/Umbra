@@ -1,15 +1,14 @@
 # CHAT REPLY (verbatim final message to the user)
 
-Done — PATCH 98: fix the View History lock gate.
+Done — PATCH 99: fragment-based passcode gate (fixes patch 98's Dialog ANR).
 
-## What was broken
-Patch 97 locked the ENTIRE app (SharedConfig.appLocked) and never opened the
-History screen after auth — infinite loop, History unreachable.
-
-## Fix
-Replaced with a ONE-SHOT PasscodeViewDialog: local delegate opens the History
-screen on success, dismisses on cancel. Does NOT touch global appLocked.
+## Expected on-device behavior
+(a) Back cancels the gate — returns to the previous screen, no lock, no ANR.
+(b) Correct passcode opens History IN-PLACE — no app close/relaunch.
+(c) Fingerprint prompt appears and authenticates; passcode is the fallback.
+(d) Turning toggle OFF requires passcode; turning ON is free; cancel keeps it ON.
+(e) Recents blanked while History is open; screenshots restore after exit.
 
 Commit: (filled at enrich time)
 CI run: (filled at enrich time)
-Forward commit only. verCode 1258.
+Forward commit only. verCode 1259. Device-test-ready (NOT verified on-device yet).
