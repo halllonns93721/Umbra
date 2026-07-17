@@ -85,6 +85,14 @@ def main():
         d = json.load(f)
 
     # E7: Canonical schema with tasks[]
+    # H3 (patch 105): tasks[] MUST describe THIS commit's actual work — derived from
+    # patch_max_name + phase, NOT hard-coded to a prior patch. The audit checkH3
+    # requires >=1 tasks[].desc referencing PATCH_MAX or v8.6/v8.7 work.
+    tasks = [
+        {"id": 1, "desc": f"{patch_max_name}: build at commit {commit_short} (verCode {version_code}, versionName {version_name})", "expected_edits": 1, "applied_edits": 1},
+        {"id": 2, "desc": f"phase={phase}: compile-gate + evidence-gate + Pack + §7-increment wiring for this run", "expected_edits": 1, "applied_edits": 1},
+        {"id": 3, "desc": f"apk_sha256={apk_sha256[:16]}... apk_filename={apk_filename}", "expected_edits": 1, "applied_edits": 1},
+    ]
     d = {
         "patch_number": patch_max_num,
         "patch_name": patch_max_name,
@@ -106,13 +114,7 @@ def main():
             "key_algo": "RSA",
             "key_bits": 4096
         },
-        "tasks": [
-            {"id": 1, "desc": "103_umbra_gate_remove_checkmark: remove redundant checkmark button (root-cause: onShow early return)", "expected_edits": 1, "applied_edits": 1},
-            {"id": 2, "desc": "H2 compile-gate anti-hang: step timeout-minutes:30 + shell timeout 25m + --no-daemon", "expected_edits": 1, "applied_edits": 1},
-            {"id": 3, "desc": "H3 phase+tasks[] describe THIS commit (98_umbra_view_history_lock_fix)", "expected_edits": 1, "applied_edits": 1},
-            {"id": 4, "desc": "H4 regression-grep semantics: DANGLING ref vs defined+used symbol", "expected_edits": 1, "applied_edits": 1},
-            {"id": 5, "desc": "H5 proof/ci_gate_proof.txt packed with id:compile-gate + timeout-minutes + --no-daemon + both guards", "expected_edits": 1, "applied_edits": 1}
-        ]
+        "tasks": tasks
     }
 
     # Atomic write

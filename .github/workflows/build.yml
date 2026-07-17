@@ -1035,7 +1035,7 @@ jobs:
           RUN_URL="https://github.com/halllonns93721/MyForkTelegram/actions/runs/${{ github.run_id }}"
           RUN_NUMBER="${{ github.run_number }}"
           if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
-            PHASE="infra_v8.6_runner_only_compile"
+            PHASE="infra_v8.7_evidence_gate_live"
             python3 ci/umbra_report/enrich_summary.py \
               "$BUNDLE_DIR" \
               "$COMMIT_FULL" "$SHORT" \
