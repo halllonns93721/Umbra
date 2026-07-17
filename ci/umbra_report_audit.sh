@@ -128,10 +128,10 @@ for claim, status, evidence, identity in rows:
             print("EVIDENCE-GATE: AUDIT-MISCONFIG: E1b — row \"" + claim[:60] + "\" is CONFIRMED but Evidence lacks path/quote/cmd+output")
             sys.exit(1)
     is_artifact_claim = bool(re.search(r"\b(\.aar|\.apk|\.so|libam|AAR|APK|artifact|binary)\b", claim, re.IGNORECASE))
-    if is_artifact_claim:
+    if is_artifact_claim and status_upper == "CONFIRMED":
         ident = identity.strip()
         if not ident or ident in ("<fill>", "<identity>", "TODO", "FIXME", "\u2014", "-", "N/A"):
-            print("EVIDENCE-GATE: AUDIT-MISCONFIG: E1c — row \"" + claim[:60] + "\" names a binary artifact but has no identity")
+            print("EVIDENCE-GATE: AUDIT-MISCONFIG: E1c — row \"" + claim[:60] + "\" names a binary artifact (CONFIRMED) but has no identity")
             sys.exit(1)
         has_sha = bool(re.search(r"\bsha256\b|[0-9a-f]{64}", ident, re.IGNORECASE))
         has_ref = bool(re.search(r"@\b|[0-9a-f]{7,40}\b", ident))
@@ -558,13 +558,13 @@ else:
             if not (has_path or has_cmd):
                 print(f"EVIDENCE-GATE: AUDIT-MISCONFIG: E1b — row \x22{claim[:60]}\x22 is CONFIRMED but Evidence lacks a path/quote/cmd+output")
                 sys.exit(1)
-        # E1c: artifact claim requires identity (repo@commit or sha256)
-        # An "artifact claim" = the row names a binary/file artifact (e.g. .aar, .apk, .so, lib, AAR, "the AAR", "the APK")
+        # E1c: artifact claim requires identity (repo@commit or sha256) — ONLY for CONFIRMED rows.
+        # An UNVERIFIED artifact claim honestly admits the artifact was not verified; it must NOT fire E1c.
         is_artifact_claim = bool(re.search(r"\b(\.aar|\.apk|\.so|libam|AAR|APK|artifact|binary)\b", claim, re.IGNORECASE))
-        if is_artifact_claim:
+        if is_artifact_claim and status_upper == "CONFIRMED":
             ident = identity.strip()
             if not ident or ident in ("<fill>", "<identity>", "TODO", "FIXME", "—", "-", "N/A"):
-                print(f"EVIDENCE-GATE: AUDIT-MISCONFIG: E1c — row \x22{claim[:60]}\x22 names a binary artifact but has no Artifact identity (repo@commit or sha256)")
+                print(f"EVIDENCE-GATE: AUDIT-MISCONFIG: E1c — row \x22{claim[:60]}\x22 names a binary artifact (CONFIRMED) but has no Artifact identity (repo@commit or sha256)")
                 sys.exit(1)
             # Identity must contain EITHER a sha256 (64-hex, or the word sha256) OR a repo@commit ref
             has_sha = bool(re.search(r"\bsha256\b|^[0-9a-f]{64}$|[0-9a-f]{64}", ident, re.IGNORECASE))

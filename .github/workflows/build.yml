@@ -692,6 +692,57 @@ jobs:
           prerelease: true
           files: ${{ steps.build.outputs.apk_name }}
 
+      - name: Generate evidence_table.md (v8.7 E1 patch 104)
+        # Generates proof/evidence_table.md from REAL build/audit data so the
+        # evidence-gate checks a non-empty, claim-mapped table (not idle).
+        # Runs AFTER build+proof-gather, BEFORE evidence-gate + Pack.
+        # The generator reads verCode/versionName directly from build.gradle +
+        # gradle.properties (single source of truth — no step-output dependency).
+        id: generate-evidence
+        if: steps.compile-gate.outcome == 'success'
+        working-directory: extera-src
+        run: |
+          bash ci/umbra_generate_evidence_table.sh \
+            "${{ steps.build.outputs.apk_path }}" \
+            "${{ steps.bsha.outputs.short }}" \
+            "${{ steps.bsha.outputs.full }}" \
+            "${{ steps.compile-gate.outcome }}"
+
+      - name: Umbra evidence-gate (v8.7 E1 patch 104; REAL teeth, before Pack, outside §7)
+        # Runs the Evidence-First evidence-table check on the GENERATED table.
+        # NO continue-on-error — a real AUDIT-MISCONFIG FAILS the job (teeth).
+        # Runs BEFORE Pack so evidence_gate_proof.txt lands in the bundle.
+        # AUDIT-MISCONFIG is EXCLUDED from §7 via the §7-increment guard's
+        # `&& steps.evidence-gate.outcome != 'failure'` clause (restored below).
+        id: evidence-gate
+        if: steps.compile-gate.outcome == 'success'
+        working-directory: extera-src
+        run: |
+          set -uo pipefail
+          if bash ci/umbra_report_audit.sh --evidence-gate proof/evidence_table.md; then
+            echo "evidence_gate_outcome=pass" >> "$GITHUB_ENV"
+          else
+            echo "::error::EVIDENCE-GATE AUDIT-MISCONFIG — report rejected (class AUDIT-MISCONFIG, outside §7 ceiling, job FAILS)"
+            echo "evidence_gate_outcome=audit-misconfig" >> "$GITHUB_ENV"
+            exit 1
+          fi
+          {
+            echo "=== evidence_gate_proof.txt (v8.7 E1: evidence-gate wiring) ==="
+            echo "--- extracted from .github/workflows/build.yml ---"
+            awk '/name: Umbra evidence-gate \(v8.7 E1 patch 104/{p=1} p{print} /^      - name: Pack Umbra report/{if(p)exit}' .github/workflows/build.yml
+            echo
+            echo "=== evidence-gate outcome (this run) ==="
+            echo "steps.evidence-gate.outcome = ${{ steps.evidence-gate.outcome }}"
+            echo "evidence_gate_outcome env = ${evidence_gate_outcome:-unset}"
+            echo
+            echo "=== §7-increment guard (excludes evidence-gate failures) ==="
+            grep -nE "^[[:space:]]*if:[[:space:]]*failure\(\)[[:space:]]*&&[[:space:]]*steps\.compile-gate\.outcome[[:space:]]*==[[:space:]]*'success'[[:space:]]*&&[[:space:]]*steps\.evidence-gate\.outcome[[:space:]]*!=" .github/workflows/build.yml | head -1
+            echo
+            echo "=== AUDIT-MISCONFIG class (outside §7 ceiling, like COMPILE-FAIL; but FAILS the job) ==="
+          } > "proof/evidence_gate_proof.txt" 2>&1
+          [ -s "proof/evidence_gate_proof.txt" ] || { echo "ERROR: evidence_gate_proof.txt empty"; exit 1; }
+          cat proof/evidence_gate_proof.txt
+
       - name: Pack Umbra report to runner deliverables
         # INFRA v8.4: ONE runner archive per run, in umbra_deliverables/<NNN>/.
         # F1 audit is FATAL (no set +e wrap; rc propagated; --verify meta-check).
@@ -785,6 +836,9 @@ jobs:
           STAMP="$(date -u +%Y%m%d_%H%M%S)"
           BUNDLE_DIR="build_reports/umbra_p${PATCH_NUM}_${SHORT}_${STAMP}"
           mkdir -p "$BUNDLE_DIR"/{patches,proof}
+          # v8.7 patch 104: copy evidence files (generated BEFORE Pack) into the bundle.
+          cp -f proof/evidence_table.md "$BUNDLE_DIR/proof/" 2>/dev/null || true
+          cp -f proof/evidence_gate_proof.txt "$BUNDLE_DIR/proof/" 2>/dev/null || true
           if [ -d ci/umbra_report/incoming ]; then
             cp -f ci/umbra_report/incoming/00_REPORT.txt "$BUNDLE_DIR/" 2>/dev/null || true
             cp -f ci/umbra_report/incoming/00_CHAT_REPLY.txt "$BUNDLE_DIR/" 2>/dev/null || true
@@ -1127,65 +1181,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Umbra evidence-gate (v8.7 E1; after compile-gate, continue-on-error, AUDIT-MISCONFIG outside §7)
-        # v8.7 E1: runs the Evidence-First evidence-table check via ci/umbra_report_audit.sh
-        # --evidence-gate (single source of truth — no inline expression, keeps this step's
-        # run: block small; GitHub rejects workflow files with any single ${{ }} / run: block
-        # over 21000 chars). Emits EVIDENCE-GATE: PASS or EVIDENCE-GATE: AUDIT-MISCONFIG.
-        # continue-on-error: true so an AUDIT-MISCONFIG does NOT make the job red (it is
-        # reported separately via the evidence_gate_outcome env var + the proof file). This
-        # closes the §7-mask edge: a genuine post-compile build/sign/deliver red still fires
-        # §7-increment (which is gated purely on failure() && compile-gate=='success'),
-        # and an AUDIT-MISCONFIG is reported as a warning without suppressing §7. The gate
-        # is INDEPENDENT of compile-gate (runs only after compile-gate success). Also
-        # generates proof/evidence_gate_proof.txt here (NOT in the Pack step — moving it
-        # out keeps the Pack step's run: block under the 21000-char limit).
-        id: evidence-gate
-        if: steps.compile-gate.outcome == 'success'
-        continue-on-error: true
-        working-directory: extera-src
-        run: |
-          set -uo pipefail
-          EVIDENCE_TABLE="$(ls ci/umbra_report/incoming/evidence_table.md proof/evidence_table.md 2>/dev/null | head -1 || true)"
-          mkdir -p proof
-          if [ -z "$EVIDENCE_TABLE" ]; then
-            echo "EVIDENCE-GATE: PASS (no evidence_table.md in tree — infra/build-only commit, gate LIVE but idle)"
-            echo "evidence_gate_outcome=pass-idle" >> "$GITHUB_ENV"
-          else
-            if bash ci/umbra_report_audit.sh --evidence-gate "$EVIDENCE_TABLE"; then
-              echo "evidence_gate_outcome=pass" >> "$GITHUB_ENV"
-            else
-              echo "::warning::EVIDENCE-GATE AUDIT-MISCONFIG — report rejected (class AUDIT-MISCONFIG, outside §7 ceiling)"
-              echo "evidence_gate_outcome=audit-misconfig" >> "$GITHUB_ENV"
-            fi
-          fi
-          # Generate proof/evidence_gate_proof.txt (byte-provable wiring, mirrors H5's ci_gate_proof.txt).
-          {
-            echo "=== evidence_gate_proof.txt (v8.7 E1: evidence-gate wiring) ==="
-            echo "--- extracted from .github/workflows/build.yml ---"
-            awk '/name: Umbra evidence-gate \(v8.7/{p=1} p{print} /^      - name: ccache statistics/{if(p)exit}' .github/workflows/build.yml
-            echo
-            echo "=== evidence-gate outcome (this run) ==="
-            echo "steps.evidence-gate.outcome = ${{ steps.evidence-gate.outcome }}"
-            echo "evidence_gate_outcome env = ${evidence_gate_outcome:-unset}"
-            echo
-            echo "=== §7-increment guard (fires purely on failure() && compile-gate=='success'; evidence-gate continue-on-error does NOT suppress §7) ==="
-            grep -nE "^[[:space:]]*if:[[:space:]]*failure\(\)[[:space:]]*&&[[:space:]]*steps\.compile-gate\.outcome[[:space:]]*==[[:space:]]*'success'" .github/workflows/build.yml | head -1
-            echo
-            echo "=== AUDIT-MISCONFIG exclusion (outside §7 ceiling, like COMPILE-FAIL) ==="
-            echo "An AUDIT-MISCONFIG is reported via evidence_gate_outcome=audit-misconfig + this proof file."
-            echo "It does NOT increment §7 (continue-on-error keeps the job green; §7 fires only on real reds)."
-          } > "proof/evidence_gate_proof.txt" 2>&1
-          if [ ! -s "proof/evidence_gate_proof.txt" ]; then
-            echo "ERROR: evidence_gate_proof.txt is empty"; exit 1
-          fi
-          cat proof/evidence_gate_proof.txt
-
       - name: ccache statistics
         if: always()
         run: |
           export PATH=/usr/bin:$PATH
           ccache -s
+
+      # v8.7 E1 (patch 104): evidence-gate was MOVED here from after Pack.
+      # It now runs BEFORE Pack so evidence_gate_proof.txt lands in the bundle.
+      # continue-on-error REMOVED — a real AUDIT-MISCONFIG fails the job (teeth).
+      # §7-exclusion: §7-increment if: includes `&& steps.evidence-gate.outcome != 'failure'`
+      # so AUDIT-MISCONFIG is outside §7 (like COMPILE-FAIL) but still fails the job.
 
       - name: Disk + debug tail
         if: always()
@@ -1200,16 +1206,17 @@ jobs:
         # to 0 on green. Diagnostic-on-failure only: this step never runs on green, so
         # no counter/terminal noise on a passing build.
         # G2 (v8.5): a COMPILE-FAIL (compile-gate step failed) MUST NOT increment the
-        # counter. Only post-compile build/sign/deliver reds count toward §7.
-        # v8.7 (E1): an AUDIT-MISCONFIG (evidence-gate step reported a bad evidence
-        # table) does NOT make the job red (evidence-gate is continue-on-error: true),
-        # so it cannot reach this step. §7 fires purely on failure() &&
-        # compile-gate=='success' — a genuine post-compile build/sign/deliver red
-        # increments §7 unconditionally, and an AUDIT-MISCONFIG is reported separately
-        # via evidence_gate_outcome=audit-misconfig + proof/evidence_gate_proof.txt
-        # without burning a §7 red. This closes the §7-mask edge: evidence-gate can
-        # never suppress a legitimate §7 increment.
-        if: failure() && steps.compile-gate.outcome == 'success'
+        # counter (compile-gate.outcome != 'success'). Only post-compile reds count.
+        # v8.7 patch 104 (E1): an AUDIT-MISCONFIG (evidence-gate step failed) MUST NOT
+        # increment §7 either — the `&& steps.evidence-gate.outcome != 'failure'` clause
+        # excludes it. evidence-gate has NO continue-on-error (a real AUDIT-MISCONFIG
+        # fails the job = teeth), so its failure makes the job red, but the §7-exclusion
+        # clause prevents it from burning a §7 red. 4-branch truth:
+        #   compile-fail            -> §7 skipped (compile-gate != success)
+        #   AUDIT-MISCONFIG only    -> §7 skipped (evidence-gate == failure)
+        #   genuine post-compile red -> §7 fires (failure + compile success + eg != failure)
+        #   all green               -> §7 skipped (no failure)
+        if: failure() && steps.compile-gate.outcome == 'success' && steps.evidence-gate.outcome != 'failure'
         env:
           UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
         run: |
