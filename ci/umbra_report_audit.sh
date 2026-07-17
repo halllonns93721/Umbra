@@ -363,5 +363,115 @@ if [ -n "$RESOLVED" ] && echo "$RESOLVED" | grep -q "compileReleaseJavaWithJavac
     :
 fi
 
+# E1/E2 (v8.7): Evidence-First evidence-table gate. Class AUDIT-MISCONFIG (NOT a §7 red).
+#   E1a: every row's Status ∈ {CONFIRMED, INFERRED, UNVERIFIED}
+#   E1b: a CONFIRMED row with no inline evidence (no quote AND no cmd+output) => AUDIT-MISCONFIG
+#   E1c: an artifact claim with no identity (repo@commit or sha256) => AUDIT-MISCONFIG
+#   E1d: a report declaring CONFIRMED in prose but with NO evidence table => AUDIT-MISCONFIG
+# The evidence table lives at proof/evidence_table.md (preferred) or inline in 00_REPORT.txt.
+# An AUDIT-MISCONFIG prints "EVIDENCE-GATE: AUDIT-MISCONFIG: <reason>" and exits 1 (blocks
+# deliver) but is OUTSIDE the §7 ceiling — the build.yml evidence-gate step is structured so
+# this exit does NOT feed the §7-increment step (mirrors COMPILE-FAIL exclusion).
+python3 -c '
+import sys, re, os
+
+# Locate the evidence table: prefer proof/evidence_table.md, else scan 00_REPORT.txt + 00_CHAT_REPLY.txt
+table_text = ""
+table_source = ""
+for path in ["proof/evidence_table.md", "00_REPORT.txt", "00_CHAT_REPLY.txt"]:
+    try:
+        content = open(path, encoding="utf-8", errors="replace").read()
+    except FileNotFoundError:
+        continue
+    # An evidence table is a markdown table whose header row contains the 4 canonical columns.
+    # Match a header line like: | Claim | Status | Evidence ... | Artifact identity |
+    m = re.search(r"^\|\s*Claim\s*\|\s*Status\s*\|.*\|\s*Artifact identity\s*\|?\s*$",
+                  content, flags=re.MULTILINE | re.IGNORECASE)
+    if m:
+        # Capture from the header line to the next blank line or end.
+        start = m.start()
+        rest = content[start:]
+        # Split into lines; collect until a non-table line (no leading |).
+        lines = rest.splitlines()
+        table_lines = []
+        for i, ln in enumerate(lines):
+            if ln.lstrip().startswith("|"):
+                table_lines.append(ln)
+            elif i == 0:
+                continue  # header already matched
+            else:
+                break
+        if len(table_lines) >= 2:  # header + at least one row
+            table_text = "\n".join(table_lines)
+            table_source = path
+            break
+
+# E1d: if any narrative declares CONFIRMED in prose but NO evidence table exists => AUDIT-MISCONFIG
+prose_confirmed = False
+for path in ["00_REPORT.txt", "00_CHAT_REPLY.txt"]:
+    try:
+        c = open(path, encoding="utf-8", errors="replace").read()
+    except FileNotFoundError:
+        continue
+    if re.search(r"\bCONFIRMED\b", c):
+        prose_confirmed = True
+if prose_confirmed and not table_text:
+    print("EVIDENCE-GATE: AUDIT-MISCONFIG: E1d — report declares CONFIRMED in prose but has NO evidence table")
+    sys.exit(1)
+
+if not table_text:
+    # No table and no prose CONFIRMED — not an E1 failure (report makes no CONFIRMED claims).
+    pass
+else:
+    # Parse rows (skip header + separator).
+    rows = []
+    lines = table_text.splitlines()
+    for ln in lines[1:]:  # skip header
+        ln = ln.strip()
+        if not ln or not ln.startswith("|"):
+            continue
+        # Skip separator row (|---|---|...).
+        if re.match(r"^\|[\s\-:|]+\|?\s*$", ln):
+            continue
+        cells = [c.strip() for c in ln.strip("|").split("|")]
+        if len(cells) < 4:
+            continue
+        claim, status, evidence, identity = cells[0], cells[1], cells[2], cells[3]
+        rows.append((claim, status, evidence, identity))
+
+    for claim, status, evidence, identity in rows:
+        status_upper = status.upper().strip()
+        # E1a: Status enum
+        if status_upper not in ("CONFIRMED", "INFERRED", "UNVERIFIED"):
+            print(f"EVIDENCE-GATE: AUDIT-MISCONFIG: E1a — row \x22{claim[:60]}\x22 has invalid Status \x22{status}\x22 (must be CONFIRMED/INFERRED/UNVERIFIED)")
+            sys.exit(1)
+        # E1b: CONFIRMED requires inline evidence
+        if status_upper == "CONFIRMED":
+            ev = evidence.strip()
+            if not ev or ev in ("<fill>", "<evidence>", "TODO", "FIXME", "—", "-", "N/A"):
+                print(f"EVIDENCE-GATE: AUDIT-MISCONFIG: E1b — row \x22{claim[:60]}\x22 is CONFIRMED but has no inline Evidence (quote or cmd+output)")
+                sys.exit(1)
+            # Must contain EITHER a path-ish string (/, ., :) OR a cmd-ish string ($, >, cmd, grep, git, sha256)
+            has_path = bool(re.search(r"[/.][\w\-]+|\b[a-z_]+\.(?:java|py|sh|yml|md|txt|xml)\b", ev))
+            has_cmd = bool(re.search(r"\b(git|grep|sha256|cat|ls|find|cmd|output|rc=|exit|\$|>)\b", ev, re.IGNORECASE))
+            if not (has_path or has_cmd):
+                print(f"EVIDENCE-GATE: AUDIT-MISCONFIG: E1b — row \x22{claim[:60]}\x22 is CONFIRMED but Evidence lacks a path/quote/cmd+output")
+                sys.exit(1)
+        # E1c: artifact claim requires identity (repo@commit or sha256)
+        # An "artifact claim" = the row names a binary/file artifact (e.g. .aar, .apk, .so, lib, AAR, "the AAR", "the APK")
+        is_artifact_claim = bool(re.search(r"\b(\.aar|\.apk|\.so|libam|AAR|APK|artifact|binary)\b", claim, re.IGNORECASE))
+        if is_artifact_claim:
+            ident = identity.strip()
+            if not ident or ident in ("<fill>", "<identity>", "TODO", "FIXME", "—", "-", "N/A"):
+                print(f"EVIDENCE-GATE: AUDIT-MISCONFIG: E1c — row \x22{claim[:60]}\x22 names a binary artifact but has no Artifact identity (repo@commit or sha256)")
+                sys.exit(1)
+            # Identity must contain EITHER a sha256 (64-hex, or the word sha256) OR a repo@commit ref
+            has_sha = bool(re.search(r"\bsha256\b|^[0-9a-f]{64}$|[0-9a-f]{64}", ident, re.IGNORECASE))
+            has_ref = bool(re.search(r"@\b|[0-9a-f]{7,40}\b", ident))
+            if not (has_sha or has_ref):
+                print(f"EVIDENCE-GATE: AUDIT-MISCONFIG: E1c — row \x22{claim[:60]}\x22 artifact identity \x22{ident[:60]}\x22 is neither a sha256 nor a repo@commit ref")
+                sys.exit(1)
+' 2>/dev/null || { echo "EVIDENCE-GATE: AUDIT-MISCONFIG: E1 evidence-table check failed (see above)"; exit 1; }
+
 # ALL CHECKS PASSED — print the success token as the final stdout line (F2).
 echo "REPORT_AUDIT_OK"

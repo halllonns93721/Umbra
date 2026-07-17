@@ -121,6 +121,16 @@ resolved_task = TMessagesProj:compileReleaseJavaWithJavac
 CGEOF
     # audit_result.txt is NOT created here — the audit no longer reads it (F2).
     echo "echo test" > "$dir/patches/apply_all.sh"
+    # v8.7 E1: a valid evidence table at proof/evidence_table.md (so base tree passes E1).
+    cat > "$dir/proof/evidence_table.md" <<'ETEOF'
+# Evidence table (v8.7 E1)
+
+| Claim | Status | Evidence (path + verbatim quote / cmd+output) | Artifact identity |
+|---|---|---|---|
+| compile-gate wired | CONFIRMED | `grep -n 'id: compile-gate' .github/workflows/build.yml` returns L509 | repo@56766f3 |
+| APK signed v2 | CONFIRMED | proof/apksigner_aapt_proof.txt: "Verified using v2 scheme (APK Signature Scheme v2): true" | sha256 deadbeef |
+| patch ceiling | INFERRED | ls patches/rebrand/ shows 103 as highest | — |
+ETEOF
 }
 
 # (a) missing-comma JSON
@@ -351,6 +361,45 @@ run_fixture "F7a-3digit-referenced-not-orphan" "$TMPDIR/z" "true"
 make_base_tree "$TMPDIR/aa"
 echo "# 3-digit orphan patch" > "$TMPDIR/aa/patches/101_orphan_patch.py"
 run_fixture "F7a-3digit-orphan-flagged" "$TMPDIR/aa"
+
+# (bb) v8.7 E1 good: a fresh base tree with a valid evidence_table.md → PASS.
+make_base_tree "$TMPDIR/bb"
+run_fixture "E1-good-evidence-table" "$TMPDIR/bb" "true"
+
+# (cc) v8.7 E1b: a CONFIRMED row with empty/placeholder Evidence → AUDIT-MISCONFIG.
+make_base_tree "$TMPDIR/cc"
+cat > "$TMPDIR/cc/proof/evidence_table.md" <<'EOF'
+| Claim | Status | Evidence (path + verbatim quote / cmd+output) | Artifact identity |
+|---|---|---|---|
+| compile-gate wired | CONFIRMED | — | repo@56766f3 |
+EOF
+run_fixture "E1b-confirmed-no-evidence" "$TMPDIR/cc"
+
+# (dd) v8.7 E1c: an artifact claim with no identity → AUDIT-MISCONFIG.
+make_base_tree "$TMPDIR/dd"
+cat > "$TMPDIR/dd/proof/evidence_table.md" <<'EOF'
+| Claim | Status | Evidence (path + verbatim quote / cmd+output) | Artifact identity |
+|---|---|---|---|
+| the AAR is 16KB-aligned | CONFIRMED | readelf -l libam-go.so shows LOAD align 0x4000 | — |
+EOF
+run_fixture "E1c-artifact-no-identity" "$TMPDIR/dd"
+
+# (ee) v8.7 E1d: prose declares CONFIRMED but NO evidence table → AUDIT-MISCONFIG.
+make_base_tree "$TMPDIR/ee"
+rm -f "$TMPDIR/ee/proof/evidence_table.md"
+# 00_REPORT.txt already contains "CONFIRMED" in its evidence-table-less prose? The base
+# tree's 00_REPORT.txt does NOT say CONFIRMED, so add it to trigger E1d.
+printf 'Report for commit abcdef1 run 1.\nCI run: #1 — https://github.com/test/test/actions/runs/123\nThe compile-gate is CONFIRMED present.\n' > "$TMPDIR/ee/00_REPORT.txt"
+run_fixture "E1d-prose-confirmed-no-table" "$TMPDIR/ee"
+
+# (ff) v8.7 E1a: invalid Status enum → AUDIT-MISCONFIG.
+make_base_tree "$TMPDIR/ff"
+cat > "$TMPDIR/ff/proof/evidence_table.md" <<'EOF'
+| Claim | Status | Evidence (path + verbatim quote / cmd+output) | Artifact identity |
+|---|---|---|---|
+| compile-gate wired | PROVEN | grep -n 'id: compile-gate' build.yml returns L509 | repo@56766f3 |
+EOF
+run_fixture "E1a-invalid-status" "$TMPDIR/ff"
 
 echo; echo "SELF-TEST RESULTS: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1

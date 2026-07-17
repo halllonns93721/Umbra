@@ -1,6 +1,6 @@
 # UMBRA_REPORT_SPEC.md — Canonical Report Audit Contract
 
-This document defines the 14 semantic checks that the report audit (`ci/umbra_report_audit.sh`) enforces on every packed report tree. The audit runs locally (pre-flight, §6) AND on the runner (before the zip is written). It prints `REPORT_AUDIT_OK` only if ALL 14 checks pass.
+This document defines the 14 semantic checks that the report audit (`ci/umbra_report_audit.sh`) enforces on every packed report tree, PLUS the v8.6 (H1–H5), v8.6.1 (D1–D3), and v8.7 (E1–E2) delta checks. The audit runs locally (pre-flight, §6) AND on the runner (before the zip is written). It prints `REPORT_AUDIT_OK` only if ALL checks pass.
 
 ## Checks
 
@@ -76,6 +76,8 @@ proof/runner_pack_step_log.txt
 proof/audit_result.txt
 proof/audit_selftest.txt
 proof/ci_gate_proof.txt
+proof/evidence_gate_proof.txt
+proof/evidence_table.md
 proof/task-artifacts/*   (when a task produces one, e.g. drawer_recon.txt)
 ```
 
@@ -196,3 +198,57 @@ Currently, an audit-script failure (e.g. checkH5 false-firing due to a generator
 as a §7 red. A future change should reclassify audit-script failures as `AUDIT-MISCONFIG`
 (outside the §7 ceiling, like `COMPILE-FAIL`), so that a proof-generator bug does not burn
 the §7 ceiling. This is noted here as a TODO — do NOT implement in this commit.
+
+---
+
+## v8.7 Delta (E1–E2 + SANDBOX DRIFT GUARD) — ACTIVE (extends v8.6.1)
+
+Appended on top of v8.1–v8.6.1. The v8.4 checks (1–14), v8.6 (H1–H5), and v8.6.1
+(D1–D3) are unchanged. v8.7 adds the Evidence-First evidence-table gate (E1), the
+sha256-pin helper (E2), and mirrors the SANDBOX DRIFT GUARD canon into AGENTS.md.
+
+### E1 — Evidence-First evidence-table gate (class AUDIT-MISCONFIG, outside §7)
+
+Every recon/verification report MUST include an evidence table with EXACTLY these
+columns:
+
+```
+| Claim | Status | Evidence (path + verbatim quote / cmd+output) | Artifact identity |
+```
+
+Validation rules the audit (`ci/umbra_report_audit.sh` checkE1/checkE2) enforces:
+
+- **E1a — Status enum.** Every row's `Status` ∈ {`CONFIRMED`, `INFERRED`, `UNVERIFIED`}.
+- **E1b — CONFIRMED requires inline evidence.** Any row with `Status=CONFIRMED` but
+  empty/placeholder `Evidence` (no verbatim quote AND no `cmd+output`) =>
+  `AUDIT-MISCONFIG`.
+- **E1c — Artifact identity mandatory.** Any row that names a binary artifact but has
+  no `Artifact identity` (a `repo@commit` ref OR a sha256 pin) => `AUDIT-MISCONFIG`.
+- **E1d — Prose CONFIRMED requires a table.** A report that declares any `CONFIRMED`
+  result in prose (00_REPORT.txt / 00_CHAT_REPLY.txt) but has NO evidence table =>
+  `AUDIT-MISCONFIG`.
+
+An `AUDIT-MISCONFIG` is OUTSIDE the §7 ceiling (same exclusion class as `COMPILE-FAIL`):
+it MUST NOT increment the §7 red counter. It blocks the deliver (the report is rejected
+and the job goes red), but it does not burn a §7 red. The evidence-gate step in
+`build.yml` (`id: evidence-gate`, guarded by `steps.compile-gate.outcome == 'success'`)
+emits ONLY `PASS` or `AUDIT-MISCONFIG` — it can never burn a §7 red by itself.
+
+The evidence table is packed at `proof/evidence_table.md` in the report bundle. The
+audit reads it from there (falling back to scanning `00_REPORT.txt` /
+`00_CHAT_REPLY.txt` for an inline table if `proof/evidence_table.md` is absent).
+
+### E2 — sha256 pinning for binary artifacts (helper)
+
+`ci/umbra_pin_sha256.sh` computes the sha256 of a file or URL and prints
+`sha256  <identity>` (the `sha256sum`-compatible format). Used to pin external binary
+artifacts referenced by a report (coordinate+URL is NOT enough — a sha256 is required
+to call an artifact `CONFIRMED`, per AGENTS.md rule 13). First real consumer: the
+`com.zaneschepke:amneziawg-android:2.3.7` AAR in Auto-Bypass Phase B.
+
+### SANDBOX DRIFT GUARD (mirrored in AGENTS.md §10)
+
+The per-session preflight (restore auth → fetch → verify tree → backup branch) is
+mirrored into AGENTS.md §10 so a fresh sandbox session reads it without needing origin
+access first. See AGENTS.md §10 for the full text. The authoritative copy lives in
+AGENTS.md on origin; updates go to origin first, then re-sync here.

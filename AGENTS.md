@@ -53,6 +53,24 @@
 10. §7 red-counter ceiling = 2 honest reds -> STOP + escalate. Never bypass or weaken a gate.
 11. Budget = \$0.
 12. Declare AI-Skills usage every turn (Notion AI side).
+13. **EVIDENCE-FIRST.** Every factual claim in any report/recon/verification is tagged
+    `CONFIRMED` / `INFERRED` / `UNVERIFIED`. `CONFIRMED` requires a PRIMARY source:
+    bytes, disassembly, file+quoted lines, or a pinned artifact by sha256. Primary >
+    secondary; guesses are NEVER presented as fact. Artifact identity is MANDATORY for
+    any binary: coordinate+URL is NOT enough — a sha256 (or `repo@commit` for source)
+    is required to call an artifact `CONFIRMED`. Line numbers are volatile and are NOT
+    facts; cite by symbol/anchor and quote the current line. No single-source flip:
+    do not overturn a prior `CONFIRMED` on one weak source — downgrade to `UNVERIFIED`
+    and re-recon. Scope binds BOTH AI roles (coding agent AND Notion AI). Honest status
+    over confident status. The `ci/umbra_report_audit.sh` evidence-gate (checkE1/checkE2)
+    machine-enforces this on every packed report; an evidence-table violation is class
+    `AUDIT-MISCONFIG` (outside the §7 ceiling, like `COMPILE-FAIL`).
+14. **ORIGIN-IS-TRUTH (anti-rollback).** The GitHub origin of `halllonns93721/MyForkTelegram`
+    branch `rebrand/umbra` is the single source of truth. The coding-agent sandbox can
+    drift, roll back, or lose its git auth — local absence of a canon file is NEVER
+    proof the file does not exist; it is a signal to re-sync (see §10 SANDBOX DRIFT
+    GUARD). Never greenfield AGENTS.md / ci/ / build.yml canon from a stale local tree;
+    always re-sync to origin tip first, then ADD on top. Forward commits only.
 
 ---
 
@@ -84,7 +102,7 @@
 
 ---
 
-## 6. INFRA contract (active = v8.6)
+## 6. INFRA contract (active = v8.7)
 
 Canonical spec = `ci/UMBRA_REPORT_SPEC.md`. Delta series:
 
@@ -117,6 +135,25 @@ Canonical spec = `ci/UMBRA_REPORT_SPEC.md`. Delta series:
     (`id: compile-gate`, its `timeout-minutes`, the `--no-daemon` command, and
     both `steps.compile-gate.outcome == 'success'` guards) so the wiring is
     byte-provable.
+- v8.7 (E1-E2 + drift guard, ACTIVE):
+  - E1 — EVIDENCE-FIRST gate. Every recon/verification report MUST include an
+    evidence table `Claim | Status | Evidence (path + verbatim quote / cmd+output)
+    | Artifact identity`. `ci/umbra_report_audit.sh` checkE1/checkE2 machine-enforce:
+    a `CONFIRMED` row with no inline evidence (no quote AND no cmd+output) =>
+    `AUDIT-MISCONFIG`; an artifact claim with no identity (`repo@commit` or sha256)
+    => `AUDIT-MISCONFIG`. A report declaring `CONFIRMED` in prose with NO evidence
+    table => `AUDIT-MISCONFIG`.
+  - E2 — sha256 pinning for binary artifacts. `ci/umbra_pin_sha256.sh` computes the
+    sha256 of a file or URL and prints `sha256  <identity>`. First real consumer:
+    the `com.zaneschepke:amneziawg-android:2.3.7` AAR in Auto-Bypass Phase B.
+  - Evidence-gate in `build.yml`: new step `id: evidence-gate` on the deliver path,
+    guarded by `steps.compile-gate.outcome == 'success'` (runs only after a real
+    compile). Emits ONLY `PASS` or `AUDIT-MISCONFIG`. `AUDIT-MISCONFIG` BLOCKS the
+    deliver (rejects the report) WITHOUT incrementing §7 — same exclusion class as
+    `COMPILE-FAIL`. Packs `proof/evidence_gate_proof.txt` (id + guard + AUDIT-MISCONFIG
+    branch), mirroring H5's `ci_gate_proof.txt`.
+  - SANDBOX DRIFT GUARD — see §10 (origin is source of truth; per-session preflight;
+    never greenfield from local absence; re-sync preserves commits).
 
 ### §7 red-counter reset (human only, on WSL)
 ```bash
@@ -195,13 +232,54 @@ Full GitHub repo-page rebrand is deferred.
 
 ---
 
-## 9. Current status (16 Jul 2026)
+## 9. Current status (17 Jul 2026)
 
-- Patch 96 (Peer View History): HONEST GREEN on #160 `6c78a4b` (fix red #2 + the
-  G2 compile-gate). BUNDLE BYTES verified; signing untouched; EXPECTED_TOTAL=11.
-- Archive audit surfaced 4 doc/infra nuances -> fixed in v8.6 (H1-H5): local
-  compile retired (RUNNER-ONLY compile + hard anti-hang timeout), summary must
-  match the commit, regression-grep semantics, compile-gate wiring byte-provable.
-- Next: implement v8.6 (H1-H5) in the workflow + audit, sync
-  `ci/UMBRA_REPORT_SPEC.md` with this file, then DEVICE TEST on the Tecno Pova 5,
-  then log Phase 38.
+- Patch 103 (Umbra gate remove checkmark): HONEST GREEN on run #183 `56766f3`.
+  Patches 96-103 (Peer View History + App Lock privacy gate) landed; v8.6.1 infra
+  (H1-H5, D1-D3) active.
+- INFRA v8.7 LANDED: Evidence-First gate added ON TOP of v8.6.1. AGENTS.md rules
+  13 (EVIDENCE-FIRST) + 14 (ORIGIN-IS-TRUTH) + §10 SANDBOX DRIFT GUARD mirrored.
+  `ci/UMBRA_REPORT_SPEC.md` + `ci/umbra_report_audit.sh` extended with checkE1/checkE2
+  (evidence-table gate, class AUDIT-MISCONFIG, outside §7 ceiling). `ci/umbra_pin_sha256.sh`
+  helper added. `build.yml` evidence-gate step wired after compile-gate (independent,
+  emits PASS or AUDIT-MISCONFIG, packs `proof/evidence_gate_proof.txt`).
+- Next: Auto-Bypass Phase B (AWG AAR engine bundle) — first real consumer of the
+  sha256-pin helper (com.zaneschepke:amneziawg-android:2.3.7).
+
+---
+
+## 10. SANDBOX DRIFT GUARD (mirror of canon — origin is source of truth)
+
+The coding-agent sandbox (`/home/z/my-project/telegram-buildkit`) is EPHEMERAL and can
+drift from origin (lost git auth, rolled-back snapshot, stale cached remote-tracking
+ref). This block is the per-session preflight that catches drift BEFORE any edit.
+
+**Per-session preflight (mandatory before touching canon files):**
+1. Restore git auth masked (`set +x`, PAT from user out-of-band, never echoed, never
+   persisted to disk/tracked files). If no fresh PAT → STOP (BLOCKED); do NOT guess
+   remote state.
+2. `git fetch --all --prune` — get the TRUE origin tip (the cached
+   `origin/rebrand/umbra` ref may be stale by hours/days).
+3. Compare local HEAD vs true tip: `git rev-list --left-right --count
+   origin/rebrand/umbra...HEAD`. If local is behind → fast-forward (`git merge --ff-only`).
+   If local is ahead with genuinely local-only commits (`git cherry` shows `+` lines) →
+   rebase or cherry-pick (NEVER `git reset --hard`, NEVER `git clean` on unpushed work).
+4. §12 tree verify on the synced tree: AGENTS.md present (sha256 must byte-match the
+   canon pin `2d274f81…`), `ci/UMBRA_REPORT_SPEC.md` present, `ci/umbra_report_audit.sh`
+   present, compile-gate present in `build.yml` (`id: compile-gate`), patch ceiling
+   matches origin.
+5. Create a safety backup branch of HEAD before editing:
+   `git branch -f umbra/pre-<phase>-backup HEAD` (local only, never pushed).
+
+**Hard rules during re-sync:**
+- NEVER greenfield canon from local absence. If AGENTS.md / ci/ / build.yml is missing
+  locally, that is a DRIFT signal — re-sync to origin, do NOT recreate the file.
+- Re-sync preserves commits: rebase or cherry-pick ONLY. ABSOLUTELY NO `git reset --hard`,
+  NO `git clean` on unpushed work, NO `--amend`, NO force-push.
+- On ANY drift/rollback signal that cannot be resolved by fast-forward → STOP + escalate.
+- Token hygiene: shred the PAT file after the session (`shred -u`, never `cat` it);
+  user revokes the token on GitHub and issues a fresh one next session.
+
+*(This block is mirrored here from the canon so a fresh sandbox session reads it
+without needing origin access first. The authoritative copy lives in this file on
+origin; updates go to origin first, then re-sync here.)*
