@@ -43,6 +43,107 @@ if [ "${1:-}" = "--verify" ]; then
     exit 0
 fi
 
+# --- v8.7 E1: --evidence-gate mode (single source of truth for the evidence-gate).
+# Runs ONLY the E1 evidence-table check against a given evidence_table.md file (or a
+# minimal tree). Emits "EVIDENCE-GATE: PASS" or "EVIDENCE-GATE: AUDIT-MISCONFIG: <reason>"
+# and exits 0 / 1. Used by the build.yml evidence-gate step (avoids embedding a large
+# inline expression in the workflow — GitHub's 21000-char expression limit).
+if [ "${1:-}" = "--evidence-gate" ]; then
+    EVIDENCE_FILE="${2:?usage: umbra_report_audit.sh --evidence-gate <evidence_table.md>}"
+    [ -f "$EVIDENCE_FILE" ] || { echo "EVIDENCE-GATE: AUDIT-MISCONFIG: evidence table file not found: $EVIDENCE_FILE"; exit 1; }
+    # Build a minimal tree the E1 check can scan (table + a prose-less 00_REPORT.txt).
+    TMPTREE="$(mktemp -d)"
+    trap 'rm -rf "$TMPTREE"' EXIT
+    mkdir -p "$TMPTREE/proof"
+    cp "$EVIDENCE_FILE" "$TMPTREE/proof/evidence_table.md"
+    printf 'Evidence-gate check (no prose CONFIRMED).\n' > "$TMPTREE/00_REPORT.txt"
+    # Run the E1 python block (same logic as the inline audit checkE1/checkE2).
+    python3 - "$TMPTREE" <<'PYEOF'
+import sys, re, os
+tree = sys.argv[1]
+table_text = ""
+for path in [os.path.join(tree, "proof", "evidence_table.md"), os.path.join(tree, "00_REPORT.txt")]:
+    try:
+        content = open(path, encoding="utf-8", errors="replace").read()
+    except FileNotFoundError:
+        continue
+    m = re.search(r"^\|\s*Claim\s*\|\s*Status\s*\|.*\|\s*Artifact identity\s*\|?\s*$",
+                  content, flags=re.MULTILINE | re.IGNORECASE)
+    if m:
+        start = m.start()
+        rest = content[start:]
+        lines = rest.splitlines()
+        table_lines = []
+        for i, ln in enumerate(lines):
+            if ln.lstrip().startswith("|"):
+                table_lines.append(ln)
+            elif i == 0:
+                continue
+            else:
+                break
+        if len(table_lines) >= 2:
+            table_text = "\n".join(table_lines)
+            break
+# E1d: prose CONFIRMED but no table
+prose_confirmed = False
+for path in [os.path.join(tree, "00_REPORT.txt")]:
+    try:
+        c = open(path, encoding="utf-8", errors="replace").read()
+    except FileNotFoundError:
+        continue
+    if re.search(r"\bCONFIRMED\b", c):
+        prose_confirmed = True
+if prose_confirmed and not table_text:
+    print("EVIDENCE-GATE: AUDIT-MISCONFIG: E1d — report declares CONFIRMED in prose but has NO evidence table")
+    sys.exit(1)
+if not table_text:
+    # No table and no prose CONFIRMED — gate passes idle.
+    print("EVIDENCE-GATE: PASS (no evidence table and no prose CONFIRMED — gate idle)")
+    sys.exit(0)
+rows = []
+lines = table_text.splitlines()
+for ln in lines[1:]:
+    ln = ln.strip()
+    if not ln or not ln.startswith("|"):
+        continue
+    if re.match(r"^\|[\s\-:|]+\|?\s*$", ln):
+        continue
+    cells = [c.strip() for c in ln.strip("|").split("|")]
+    if len(cells) < 4:
+        continue
+    rows.append((cells[0], cells[1], cells[2], cells[3]))
+for claim, status, evidence, identity in rows:
+    status_upper = status.upper().strip()
+    if status_upper not in ("CONFIRMED", "INFERRED", "UNVERIFIED"):
+        print("EVIDENCE-GATE: AUDIT-MISCONFIG: E1a — row \"" + claim[:60] + "\" has invalid Status \"" + status + "\"")
+        sys.exit(1)
+    if status_upper == "CONFIRMED":
+        ev = evidence.strip()
+        if not ev or ev in ("<fill>", "<evidence>", "TODO", "FIXME", "\u2014", "-", "N/A"):
+            print("EVIDENCE-GATE: AUDIT-MISCONFIG: E1b — row \"" + claim[:60] + "\" is CONFIRMED but has no inline Evidence")
+            sys.exit(1)
+        has_path = bool(re.search(r"[/.][\w\-]+|\b[a-z_]+\.(?:java|py|sh|yml|md|txt|xml)\b", ev))
+        has_cmd = bool(re.search(r"\b(git|grep|sha256|cat|ls|find|cmd|output|rc=|exit|\$|>)\b", ev, re.IGNORECASE))
+        if not (has_path or has_cmd):
+            print("EVIDENCE-GATE: AUDIT-MISCONFIG: E1b — row \"" + claim[:60] + "\" is CONFIRMED but Evidence lacks path/quote/cmd+output")
+            sys.exit(1)
+    is_artifact_claim = bool(re.search(r"\b(\.aar|\.apk|\.so|libam|AAR|APK|artifact|binary)\b", claim, re.IGNORECASE))
+    if is_artifact_claim:
+        ident = identity.strip()
+        if not ident or ident in ("<fill>", "<identity>", "TODO", "FIXME", "\u2014", "-", "N/A"):
+            print("EVIDENCE-GATE: AUDIT-MISCONFIG: E1c — row \"" + claim[:60] + "\" names a binary artifact but has no identity")
+            sys.exit(1)
+        has_sha = bool(re.search(r"\bsha256\b|[0-9a-f]{64}", ident, re.IGNORECASE))
+        has_ref = bool(re.search(r"@\b|[0-9a-f]{7,40}\b", ident))
+        if not (has_sha or has_ref):
+            print("EVIDENCE-GATE: AUDIT-MISCONFIG: E1c — row \"" + claim[:60] + "\" artifact identity is neither sha256 nor repo@commit")
+            sys.exit(1)
+print("EVIDENCE-GATE: PASS")
+sys.exit(0)
+PYEOF
+    exit $?
+fi
+
 TREE="${1:?usage: umbra_report_audit.sh <packed-tree-dir> <repo-root>}"
 REPO_ROOT="${2:-.}"
 cd "$TREE"
