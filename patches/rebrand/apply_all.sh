@@ -53,6 +53,7 @@ for step in \
   101_umbra_gate_single_fingerprint \
   102_umbra_gate_fix_fingerprint_button \
   103_umbra_gate_remove_checkmark \
+  106_verCode_1264 \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then

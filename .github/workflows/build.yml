@@ -114,13 +114,16 @@ jobs:
           . ./fork.meta
           echo "fork_url=$FORK_URL"     >> "$GITHUB_OUTPUT"
           echo "fork_branch=$FORK_BRANCH" >> "$GITHUB_OUTPUT"
-          echo "::notice::Building $FORK_URL @ live tip of $FORK_BRANCH"
+          echo "fork_sha=$FORK_SHA"     >> "$GITHUB_OUTPUT"
+          echo "::notice::Building $FORK_URL @ pinned SHA $FORK_SHA (branch $FORK_BRANCH)"
 
-      - name: Checkout NagramX (live tip of dev)
+      - name: Checkout NagramX (pinned SHA, not live tip)
+        # v8.7 patch 106: pin to exact FORK_SHA so versionName stops drifting.
+        # Was: ref: fork_branch (live tip of dev) — caused verCode collision.
         uses: actions/checkout@v4
         with:
           repository: risin42/NagramX
-          ref: ${{ steps.pin.outputs.fork_branch }}
+          ref: ${{ steps.pin.outputs.fork_sha }}
           path: extera-src
           submodules: recursive
           fetch-depth: 1

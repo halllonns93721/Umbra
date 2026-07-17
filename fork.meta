@@ -1,9 +1,12 @@
 # Fork pin — single source of truth for which base repo+branch we build against.
 # CI (.github/workflows/build.yml) and scripts/10-clone-base.sh both read this.
 #
-# We track the LIVE tip of the branch (no hardcoded SHA). CI records the actual
-# resolved SHA at build time (from git rev-parse HEAD after checkout) and stamps
-# it into the artifact name + release notes.
+# v8.7 patch 106: PINNED to exact SHA 80c60404 (freeze APP_VERSION_NAME=12.9.0).
+# Previously tracked the LIVE tip of dev (unpinned) — this caused a verCode
+# collision (dir 018 = 12.8.1-1263, dir 019 = 12.9.0-1263, same verCode different
+# versionName; Android would not treat 019 as an update over 018). Pinning the
+# base SHA freezes versionName so it stops drifting unpredictably. CI still
+# records the resolved SHA at build time and stamps it into the artifact name.
 #
 # Toolchain versions (AGP, compileSdk, ndkVersion, JDK, CMake, Gradle) are NOT
 # hardcoded anywhere — CI reads them from the freshly cloned tree and installs
@@ -11,6 +14,7 @@
 
 FORK_URL=https://github.com/risin42/NagramX.git
 FORK_BRANCH=dev
+FORK_SHA=80c604047e80fe424bbe11087c357b688e8fbc63
 
 # Reference values observed at probe time (2026-07-05, HEAD 2bcd1bde...):
 #   TG version  : 12.8.1  (APP_VERSION_NAME)
