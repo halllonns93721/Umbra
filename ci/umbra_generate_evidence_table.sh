@@ -72,7 +72,7 @@ VN_GRADLE="$(grep -E 'APP_VERSION_NAME\s*=' gradle.properties 2>/dev/null | head
 
   # Row 6: signing cert (CONFIRMED if apksigner verified, else UNVERIFIED)
   if [ -n "$CERT_OK" ]; then
-    echo "| APK signed v2 + Umbra cert | CONFIRMED | apksigner verify --verbose: Verified using v2 scheme = ${CERT_OK}; cert SHA-256 = ${CANON_CERT} | sha256 ${CANON_CERT} |"
+    echo "| APK signed v2 + Umbra cert | CONFIRMED | apksigner verify --verbose \$APK: Verified using v2 scheme = ${CERT_OK}; cert SHA-256 = ${CANON_CERT} (proof/apksigner_aapt_proof.txt) | sha256 ${CANON_CERT} |"
   else
     echo "| APK signed v2 + Umbra cert | UNVERIFIED | apksigner not run (APK missing or build failed) | — |"
   fi
