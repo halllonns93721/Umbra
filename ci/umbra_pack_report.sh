@@ -43,6 +43,11 @@ echo "HOME: $HOME"
 echo "UMBRA_DELIVERABLES_DIR: $UMBRA_DELIVERABLES_DIR"
 mkdir -p "$UMBRA_DELIVERABLES_DIR"
 
+# v8.7 patch 108: cd to buildkit root so patches/ + .github/ + ci/ resolve.
+# The APK + proof/evidence files are under extera-src/.
+cd "$GITHUB_WORKSPACE"
+echo "cwd: $(pwd)"
+
 # --- compute PATCH_MAX (highest patches/NN_*.py) — NUMERIC sort ---
 PATCH_MAX="$(ls -1 patches/rebrand/[0-9]*_*.py 2>/dev/null | xargs -n1 basename 2>/dev/null | sort -t_ -k1,1n | tail -1 | sed 's/\.py$//')"
 if [ -z "$PATCH_MAX" ]; then
@@ -51,10 +56,10 @@ fi
 PATCH_NUM="${PATCH_MAX%%_*}"
 echo "PATCH_MAX: $PATCH_MAX (num=$PATCH_NUM)"
 
-# --- F3: resolve the CANONICAL APK produced by THIS run ---
-SRC_APK="./${CANONICAL_APK}"
+# --- F3: resolve the CANONICAL APK produced by THIS run (in extera-src/) ---
+SRC_APK="extera-src/${CANONICAL_APK}"
 if [ ! -f "$SRC_APK" ]; then
-  echo "ERROR: canonical APK not found at repo root: $SRC_APK"; exit 1
+  echo "ERROR: canonical APK not found at $SRC_APK"; exit 1
 fi
 echo "$CANONICAL_APK" | grep -qE '^umbra-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-arm64-v8a\.apk$' \
   || { echo "ERROR: canonical APK name ($CANONICAL_APK) does not match pattern"; exit 1; }
@@ -111,10 +116,10 @@ mkdir -p "$BUNDLE_DIR"/{patches,proof}
 # v8.7 patch 108: copy evidence files from their ABSOLUTE generation path.
 # The generate-evidence + evidence-gate steps (working-directory: extera-src) write
 # to extera-src/proof/evidence_table.md + extera-src/proof/evidence_gate_proof.txt.
-# This script also runs from extera-src, so proof/ is relative to extera-src.
+# This script cd'd to $GITHUB_WORKSPACE, so prefix extera-src/.
 # HARD-FAIL if either is missing or empty (no || true masking — patch 108 fix).
-EVIDENCE_TABLE_SRC="proof/evidence_table.md"
-EVIDENCE_GATE_PROOF_SRC="proof/evidence_gate_proof.txt"
+EVIDENCE_TABLE_SRC="extera-src/proof/evidence_table.md"
+EVIDENCE_GATE_PROOF_SRC="extera-src/proof/evidence_gate_proof.txt"
 if [ ! -s "$EVIDENCE_TABLE_SRC" ]; then
   echo "::error::F1: $EVIDENCE_TABLE_SRC is missing or empty in the work dir (cwd=$(pwd)). The generate-evidence step must have failed. Aborting."
   exit 1

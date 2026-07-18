@@ -760,7 +760,6 @@ jobs:
         if: always() && steps.build.outputs.apk_name != ''
         env:
           UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
-        working-directory: extera-src
         run: |
           set -euo pipefail
           export SHORT="${{ steps.bsha.outputs.short }}"
