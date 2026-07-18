@@ -755,9 +755,12 @@ jobs:
         # Semantics IDENTICAL to the pre-extraction version. ${{ }} interpolation
         # stays here (step outputs); the script receives them via env vars.
         # ci/ lives at $GITHUB_WORKSPACE (buildkit root), NOT in extera-src/.
+        # v8.7 patch 108: working-directory MUST be extera-src (the script references
+        # proof/evidence_table.md + build_reports/ + patches/rebrand/ relative to it).
         if: always() && steps.build.outputs.apk_name != ''
         env:
           UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
+        working-directory: extera-src
         run: |
           set -euo pipefail
           export SHORT="${{ steps.bsha.outputs.short }}"

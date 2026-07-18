@@ -314,7 +314,7 @@ RUN_URL="https://github.com/halllonns93721/MyForkTelegram/actions/runs/${GITHUB_
 RUN_NUMBER="${GITHUB_RUN_NUMBER:-?}"
 if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
   PHASE="infra_v8.7_evidence_gate_live"
-  python3 ci/umbra_report/enrich_summary.py \
+  python3 $GITHUB_WORKSPACE/ci/umbra_report/enrich_summary.py \
     "$BUNDLE_DIR" \
     "$COMMIT_FULL" "$SHORT" \
     "${GITHUB_RUN_ID:-}" "$RUN_URL" "$RUN_NUMBER" \
@@ -322,7 +322,7 @@ if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
     "$PATCH_NUM" "$PATCH_MAX" "$PHASE" \
     "$BUNDLE_DIR" "$BUNDLE_DIR"
 else
-  echo "ERROR: $BUNDLE_DIR/01_summary.json missing — cp from ci/umbra_report/incoming/ failed"; exit 1
+  echo "ERROR: $BUNDLE_DIR/01_summary.json missing — cp from $GITHUB_WORKSPACE/ci/umbra_report/incoming/ failed"; exit 1
 fi
 
 # --- narrative must not still be the template ---
@@ -335,10 +335,10 @@ rm -rf "$BUNDLE_DIR/ci" "$BUNDLE_DIR/commands" "$BUNDLE_DIR/device" "$BUNDLE_DIR
 # ====================================================================
 # F1+F2: SEMANTIC AUDIT — FATAL. NO set +e wrap.
 # ====================================================================
-chmod +x ci/umbra_report_audit.sh ci/umbra_report_audit_selftest.sh
-bash ci/umbra_report_audit.sh "$BUNDLE_DIR" "$GITHUB_WORKSPACE" > "$BUNDLE_DIR/proof/audit_result.txt" 2>&1
+chmod +x $GITHUB_WORKSPACE/ci/umbra_report_audit.sh $GITHUB_WORKSPACE/ci/umbra_report_audit_selftest.sh
+bash $GITHUB_WORKSPACE/ci/umbra_report_audit.sh "$BUNDLE_DIR" "$GITHUB_WORKSPACE" > "$BUNDLE_DIR/proof/audit_result.txt" 2>&1
 AUDIT_RC=$?
-bash ci/umbra_report_audit_selftest.sh > "$BUNDLE_DIR/proof/audit_selftest.txt" 2>&1
+bash $GITHUB_WORKSPACE/ci/umbra_report_audit_selftest.sh > "$BUNDLE_DIR/proof/audit_selftest.txt" 2>&1
 ST_RC=$?
 if [ "$ST_RC" -eq 0 ]; then
   ST_PASS="$(grep -c 'SELF-TEST OK' "$BUNDLE_DIR/proof/audit_selftest.txt" 2>/dev/null || echo 0)"
@@ -354,7 +354,7 @@ if [ "$AUDIT_RC" -ne 0 ]; then
   echo "::error::F1: semantic audit failed (rc=$AUDIT_RC). proof/audit_result.txt above. CI job turns RED."
   exit 1
 fi
-bash ci/umbra_report_audit.sh --verify "$BUNDLE_DIR" || {
+bash $GITHUB_WORKSPACE/ci/umbra_report_audit.sh --verify "$BUNDLE_DIR" || {
   echo "::error::F1 meta-check: proof/audit_result.txt is dishonest. CI job turns RED."
   exit 1
 }
@@ -365,9 +365,9 @@ fi
 echo "F1/F2: audit OK + meta-check OK + self-test OK."
 
 # --- On REPORT_AUDIT_OK: pack the report zip into <NNN>/ + write manifest ---
-chmod +x ci/collect_umbra_report.sh
+chmod +x $GITHUB_WORKSPACE/ci/collect_umbra_report.sh
 REPORT_ZIP="$DELIVERY_DIR/$(basename "$BUNDLE_DIR").zip"
-bash ci/collect_umbra_report.sh pack "$BUNDLE_DIR" "$REPORT_ZIP"
+bash $GITHUB_WORKSPACE/ci/collect_umbra_report.sh pack "$BUNDLE_DIR" "$REPORT_ZIP"
 echo "Report zip: $REPORT_ZIP"
 
 # --- report_manifest.sha256 + tip_commit.txt (F5 amend-detection chain) ---
