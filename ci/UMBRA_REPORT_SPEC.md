@@ -194,14 +194,23 @@ Anti-hang preserved exactly: step `timeout-minutes: 30`, shell `timeout 25m`, `-
 -Dorg.gradle.daemon=false`, job `timeout-minutes: 60`.
 
 ### TODO (deferred to a later change): AUDIT-MISCONFIG reclassification
-Currently, an audit-script failure (e.g. checkH5 false-firing due to a generator bug) counts
-as a §7 red. A future change should reclassify audit-script failures as `AUDIT-MISCONFIG`
-(outside the §7 ceiling, like `COMPILE-FAIL`), so that a proof-generator bug does not burn
-the §7 ceiling. This is noted here as a TODO — do NOT implement in this commit.
+**RESOLVED by v8.7** (patch 104-108). Audit-script failures in the evidence-gate are now
+class `AUDIT-MISCONFIG` (outside the §7 ceiling, like `COMPILE-FAIL`), implemented via the
+`&& steps.evidence-gate.outcome != 'failure'` clause on the §7-increment guard. The
+evidence-gate has NO `continue-on-error` (a real AUDIT-MISCONFIG FAILS the job = teeth),
+but the §7-exclusion clause prevents it from burning a §7 red.
 
 ---
 
-## v8.7 Delta (E1–E2 + SANDBOX DRIFT GUARD) — ACTIVE (extends v8.6.1)
+## v8.7 Delta (E1–E2 + SANDBOX DRIFT GUARD) — **BLESSED** (extends v8.6.1)
+
+**Blessed state:** byte-verified + device-verified on patch 108, run #193, commit `5975b31`.
+dir 024: APK `umbra-v12.9.0-1264-arm64-v8a.apk` (sha256 `e0163de5…d949e`), cert
+`49394ff6…5188d7fb` (v2 RSA-4096), verCode 1264, versionName 12.9.0, package
+`one.umbra.app`. Bundle contains non-empty `evidence_table.md` (1729B) +
+`evidence_gate_proof.txt` (2901B) in `proof/`. Audit REPORT_AUDIT_OK + selftest 36/36.
+§7 counter = 0. Device: Tecno Pova 5 (Android 14/HiOS) — App Lock / View History / VoIP
+notification all working, no regressions.
 
 Appended on top of v8.1–v8.6.1. The v8.4 checks (1–14), v8.6 (H1–H5), and v8.6.1
 (D1–D3) are unchanged. v8.7 adds the Evidence-First evidence-table gate (E1), the
@@ -229,14 +238,34 @@ Validation rules the audit (`ci/umbra_report_audit.sh` checkE1/checkE2) enforces
   `AUDIT-MISCONFIG`.
 
 An `AUDIT-MISCONFIG` is OUTSIDE the §7 ceiling (same exclusion class as `COMPILE-FAIL`):
-it MUST NOT increment the §7 red counter. It blocks the deliver (the report is rejected
-and the job goes red), but it does not burn a §7 red. The evidence-gate step in
-`build.yml` (`id: evidence-gate`, guarded by `steps.compile-gate.outcome == 'success'`)
-emits ONLY `PASS` or `AUDIT-MISCONFIG` — it can never burn a §7 red by itself.
+it MUST NOT increment the §7 red counter. The §7-increment guard is:
+`if: failure() && steps.compile-gate.outcome == 'success' && steps.evidence-gate.outcome != 'failure'`
+— the `!= 'failure'` clause excludes AUDIT-MISCONFIG from §7. The evidence-gate step has
+**NO `continue-on-error`** — a real AUDIT-MISCONFIG FAILS the job (teeth), but the
+§7-exclusion clause prevents it from burning a §7 red.
 
-The evidence table is packed at `proof/evidence_table.md` in the report bundle. The
-audit reads it from there (falling back to scanning `00_REPORT.txt` /
-`00_CHAT_REPLY.txt` for an inline table if `proof/evidence_table.md` is absent).
+**Final implementation (patches 104-108, blessed):**
+- **Order:** generate `evidence_table.md` → evidence-gate (no continue-on-error) → Pack.
+  The Pack step runs AFTER the gate so proof files land in the bundle.
+- **Generator:** `ci/umbra_generate_evidence_table.sh` produces `proof/evidence_table.md`
+  from REAL build/audit data (commit, verCode from build.gradle, versionName from
+  gradle.properties, apk sha256, cert, compile-gate outcome). The gate calls
+  `ci/umbra_report_audit.sh --evidence-gate` (single source of truth).
+- **Evidence-in-bundle (patch 108, checkE3a/E3b):** `proof/evidence_table.md` +
+  `proof/evidence_gate_proof.txt` MUST be physically present + non-empty in the DELIVERED
+  bundle. The Pack step (`ci/umbra_pack_report.sh`) hard-FAILs if either is missing/empty
+  (no `|| true` masking).
+- **Memo freshness (patch 108, checkH3memo):** `00_REPORT.txt` / `00_CHAT_REPLY.txt` /
+  `worklog.md` verCode + patch number MUST match `01_summary.json`. The enrich step
+  (`ci/umbra_report/enrich_summary.py`) FULLY OVERWRITES the narratives with THIS commit's
+  data (no stale body from a prior patch).
+- **Base pin:** `fork.meta` `FORK_SHA=80c60404` (frozen APP_VERSION_NAME=12.9.0, NOT live
+  tip of dev). verCode 1264 (patch 106 bumped 1263→1264 to kill the collision).
+- **Pack extract (patch 107):** Pack step logic extracted to `ci/umbra_pack_report.sh` to
+  stay under GitHub's 21000-char expression limit. `ci/umbra_check_expr_length.sh` measures
+  `run:` block scalars RAW (with YAML indentation — the value GitHub counts).
+- **Self-test:** 36 fixtures (32 original + 4 new: E3a missing evidence_table, E3b empty
+  evidence_gate_proof, H3memo verCode mismatch, H3memo patch mismatch).
 
 ### E2 — sha256 pinning for binary artifacts (helper)
 

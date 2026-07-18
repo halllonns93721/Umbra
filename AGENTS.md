@@ -135,7 +135,7 @@ Canonical spec = `ci/UMBRA_REPORT_SPEC.md`. Delta series:
     (`id: compile-gate`, its `timeout-minutes`, the `--no-daemon` command, and
     both `steps.compile-gate.outcome == 'success'` guards) so the wiring is
     byte-provable.
-- v8.7 (E1-E2 + drift guard, ACTIVE):
+- v8.7 (E1-E2 + drift guard, **BLESSED** — byte+device verified, patch 108, #193 `5975b31`):
   - E1 — EVIDENCE-FIRST gate. Every recon/verification report MUST include an
     evidence table `Claim | Status | Evidence (path + verbatim quote / cmd+output)
     | Artifact identity`. `ci/umbra_report_audit.sh` checkE1/checkE2 machine-enforce:
@@ -146,12 +146,30 @@ Canonical spec = `ci/UMBRA_REPORT_SPEC.md`. Delta series:
   - E2 — sha256 pinning for binary artifacts. `ci/umbra_pin_sha256.sh` computes the
     sha256 of a file or URL and prints `sha256  <identity>`. First real consumer:
     the `com.zaneschepke:amneziawg-android:2.3.7` AAR in Auto-Bypass Phase B.
-  - Evidence-gate in `build.yml`: new step `id: evidence-gate` on the deliver path,
-    guarded by `steps.compile-gate.outcome == 'success'` (runs only after a real
-    compile). Emits ONLY `PASS` or `AUDIT-MISCONFIG`. `AUDIT-MISCONFIG` BLOCKS the
-    deliver (rejects the report) WITHOUT incrementing §7 — same exclusion class as
-    `COMPILE-FAIL`. Packs `proof/evidence_gate_proof.txt` (id + guard + AUDIT-MISCONFIG
-    branch), mirroring H5's `ci_gate_proof.txt`.
+  - Evidence-gate in `build.yml`: step `id: evidence-gate`, `if: steps.compile-gate.outcome
+    == 'success'`, **NO `continue-on-error`** (real AUDIT-MISCONFIG FAILS the job = teeth).
+    Runs AFTER generate-evidence, BEFORE Pack. `ci/umbra_generate_evidence_table.sh`
+    generates `proof/evidence_table.md` from real build data (commit, verCode,
+    versionName, apk sha256, cert, compile-gate outcome). The gate calls
+    `ci/umbra_report_audit.sh --evidence-gate` (single source of truth).
+  - §7 exclusion RESTORED: §7-increment `if: failure() && steps.compile-gate.outcome
+    == 'success' && steps.evidence-gate.outcome != 'failure'`. AUDIT-MISCONFIG is
+    excluded from §7 (like COMPILE-FAIL) but STILL FAILS the job.
+  - **Audit blind spots CLOSED (patch 108):**
+    (1) `proof/evidence_table.md` + `proof/evidence_gate_proof.txt` MUST be physically
+    present + non-empty in the DELIVERED bundle (checkE3a/E3b). The Pack step
+    (`ci/umbra_pack_report.sh`) hard-FAILs if either is missing/empty (no `|| true`).
+    (2) Memo freshness (checkH3memo): `00_REPORT.txt` / `00_CHAT_REPLY.txt` /
+    `worklog.md` verCode + patch number MUST match `01_summary.json`. The enrich step
+    (`ci/umbra_report/enrich_summary.py`) FULLY OVERWRITES the narratives with THIS
+    commit's data (no stale body from a prior patch).
+  - Base pinned: `fork.meta` `FORK_SHA=80c60404` (frozen APP_VERSION_NAME=12.9.0,
+    NOT live tip of dev). verCode 1264 (patch 106 bumped 1263→1264 to kill the
+    verCode collision with dir 018). Pack step extracted to `ci/umbra_pack_report.sh`
+    (patch 107) to stay under GitHub's 21000-char expression limit (run: block scalars
+    measured RAW with YAML indentation by `ci/umbra_check_expr_length.sh`).
+  - Self-test: 36 fixtures (32 original + 4 new: E3a missing evidence_table, E3b empty
+    evidence_gate_proof, H3memo verCode mismatch, H3memo patch mismatch).
   - SANDBOX DRIFT GUARD — see §10 (origin is source of truth; per-session preflight;
     never greenfield from local absence; re-sync preserves commits).
 
@@ -232,17 +250,19 @@ Full GitHub repo-page rebrand is deferred.
 
 ---
 
-## 9. Current status (17 Jul 2026)
+## 9. Current status (18 Jul 2026)
 
-- Patch 103 (Umbra gate remove checkmark): HONEST GREEN on run #183 `56766f3`.
-  Patches 96-103 (Peer View History + App Lock privacy gate) landed; v8.6.1 infra
-  (H1-H5, D1-D3) active.
-- INFRA v8.7 LANDED: Evidence-First gate added ON TOP of v8.6.1. AGENTS.md rules
-  13 (EVIDENCE-FIRST) + 14 (ORIGIN-IS-TRUTH) + §10 SANDBOX DRIFT GUARD mirrored.
-  `ci/UMBRA_REPORT_SPEC.md` + `ci/umbra_report_audit.sh` extended with checkE1/checkE2
-  (evidence-table gate, class AUDIT-MISCONFIG, outside §7 ceiling). `ci/umbra_pin_sha256.sh`
-  helper added. `build.yml` evidence-gate step wired after compile-gate (independent,
-  emits PASS or AUDIT-MISCONFIG, packs `proof/evidence_gate_proof.txt`).
+- **INFRA v8.7 BLESSED** — byte-verified + device-verified on patch 108, run #193,
+  commit `5975b31`. dir 024: APK `umbra-v12.9.0-1264-arm64-v8a.apk` (sha256
+  `e0163de5…d949e`, 56951704 bytes), cert `49394ff6…5188d7fb` (v2 RSA-4096),
+  package `one.umbra.app`, verCode 1264, versionName 12.9.0. Bundle contains
+  non-empty `evidence_table.md` (1729B) + `evidence_gate_proof.txt` (2901B) in
+  `proof/`. Audit REPORT_AUDIT_OK + selftest 36/36. §7 counter = 0. Device: Tecno
+  Pova 5 (Android 14/HiOS) — App Lock / View History / VoIP notification all working.
+- Patches 104-108 (evidence-gate teeth + order + §7-mask + generator + fresh memo +
+  bundle evidence + audit blind spots + Pack extract + base pin + verCode 1264)
+  landed forward-only on `rebrand/umbra`. Base pinned to NagramX `80c60404`
+  (frozen 12.9.0). verCode collision (1263) killed.
 - Next: Auto-Bypass Phase B (AWG AAR engine bundle) — first real consumer of the
   sha256-pin helper (com.zaneschepke:amneziawg-android:2.3.7).
 
