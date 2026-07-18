@@ -701,11 +701,14 @@ jobs:
         # Runs AFTER build+proof-gather, BEFORE evidence-gate + Pack.
         # The generator reads verCode/versionName directly from build.gradle +
         # gradle.properties (single source of truth — no step-output dependency).
+        # NOTE: ci/ lives at the buildkit root ($GITHUB_WORKSPACE), NOT in extera-src/.
+        # working-directory is extera-src (where the APK + build.gradle live), so
+        # reference ci/ via $GITHUB_WORKSPACE.
         id: generate-evidence
         if: steps.compile-gate.outcome == 'success'
         working-directory: extera-src
         run: |
-          bash ci/umbra_generate_evidence_table.sh \
+          bash "$GITHUB_WORKSPACE/ci/umbra_generate_evidence_table.sh" \
             "${{ steps.build.outputs.apk_path }}" \
             "${{ steps.bsha.outputs.short }}" \
             "${{ steps.bsha.outputs.full }}" \
@@ -722,7 +725,7 @@ jobs:
         working-directory: extera-src
         run: |
           set -uo pipefail
-          if bash ci/umbra_report_audit.sh --evidence-gate proof/evidence_table.md; then
+          if bash "$GITHUB_WORKSPACE/ci/umbra_report_audit.sh" --evidence-gate proof/evidence_table.md; then
             echo "evidence_gate_outcome=pass" >> "$GITHUB_ENV"
           else
             echo "::error::EVIDENCE-GATE AUDIT-MISCONFIG — report rejected (class AUDIT-MISCONFIG, outside §7 ceiling, job FAILS)"
@@ -732,14 +735,14 @@ jobs:
           {
             echo "=== evidence_gate_proof.txt (v8.7 E1: evidence-gate wiring) ==="
             echo "--- extracted from .github/workflows/build.yml ---"
-            awk '/name: Umbra evidence-gate \(v8.7 E1 patch 104/{p=1} p{print} /^      - name: Pack Umbra report/{if(p)exit}' .github/workflows/build.yml
+            awk '/name: Umbra evidence-gate \(v8.7 E1 patch 104/{p=1} p{print} /^      - name: Pack Umbra report/{if(p)exit}' "$GITHUB_WORKSPACE/.github/workflows/build.yml"
             echo
             echo "=== evidence-gate outcome (this run) ==="
             echo "steps.evidence-gate.outcome = ${{ steps.evidence-gate.outcome }}"
             echo "evidence_gate_outcome env = ${evidence_gate_outcome:-unset}"
             echo
             echo "=== §7-increment guard (excludes evidence-gate failures) ==="
-            grep -nE "^[[:space:]]*if:[[:space:]]*failure\(\)[[:space:]]*&&[[:space:]]*steps\.compile-gate\.outcome[[:space:]]*==[[:space:]]*'success'[[:space:]]*&&[[:space:]]*steps\.evidence-gate\.outcome[[:space:]]*!=" .github/workflows/build.yml | head -1
+            grep -nE "^[[:space:]]*if:[[:space:]]*failure\(\)[[:space:]]*&&[[:space:]]*steps\.compile-gate\.outcome[[:space:]]*==[[:space:]]*'success'[[:space:]]*&&[[:space:]]*steps\.evidence-gate\.outcome[[:space:]]*!=" "$GITHUB_WORKSPACE/.github/workflows/build.yml" | head -1
             echo
             echo "=== AUDIT-MISCONFIG class (outside §7 ceiling, like COMPILE-FAIL; but FAILS the job) ==="
           } > "proof/evidence_gate_proof.txt" 2>&1
@@ -751,6 +754,7 @@ jobs:
         # under GitHub's 21000-char expression limit (RAW with YAML indent).
         # Semantics IDENTICAL to the pre-extraction version. ${{ }} interpolation
         # stays here (step outputs); the script receives them via env vars.
+        # ci/ lives at $GITHUB_WORKSPACE (buildkit root), NOT in extera-src/.
         if: always() && steps.build.outputs.apk_name != ''
         env:
           UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
@@ -764,8 +768,8 @@ jobs:
           export JOB_START_EPOCH="${{ steps.bsha.outputs.job_start_epoch }}"
           export COMPILE_GATE_OUTCOME="${{ steps.compile-gate.outcome }}"
           export RESOLVED_TASK="${RESOLVED_TASK:-unknown}"
-          chmod +x ci/umbra_pack_report.sh
-          bash ci/umbra_pack_report.sh
+          chmod +x "$GITHUB_WORKSPACE/ci/umbra_pack_report.sh"
+          bash "$GITHUB_WORKSPACE/ci/umbra_pack_report.sh"
       - name: Upload report bundle on AUDIT FAIL (raw bytes — no log masking)
         # v8.6.1 observability: if the Pack step failed (audit or self-test), upload the
         # staged build_reports/<bundle-dir> as a CI artifact. Artifacts are raw bytes on
