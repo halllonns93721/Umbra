@@ -56,10 +56,13 @@ fi
 PATCH_NUM="${PATCH_MAX%%_*}"
 echo "PATCH_MAX: $PATCH_MAX (num=$PATCH_NUM)"
 
-# --- F3: resolve the CANONICAL APK produced by THIS run (in extera-src/) ---
-SRC_APK="extera-src/${CANONICAL_APK}"
+# --- F3: resolve the CANONICAL APK produced by THIS run ---
+# The build step (working-directory: extera-src) does `cp "$APK" "../$APK_NAME"`
+# which copies it to the buildkit root ($GITHUB_WORKSPACE). This script cd'd to
+# $GITHUB_WORKSPACE, so the APK is at ./$CANONICAL_APK.
+SRC_APK="./${CANONICAL_APK}"
 if [ ! -f "$SRC_APK" ]; then
-  echo "ERROR: canonical APK not found at $SRC_APK"; exit 1
+  echo "ERROR: canonical APK not found at $SRC_APK (cwd=$(pwd)); build step should have copied it to ../\$APK_NAME"; exit 1
 fi
 echo "$CANONICAL_APK" | grep -qE '^umbra-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-arm64-v8a\.apk$' \
   || { echo "ERROR: canonical APK name ($CANONICAL_APK) does not match pattern"; exit 1; }
