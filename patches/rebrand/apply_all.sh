@@ -55,6 +55,7 @@ for step in \
   103_umbra_gate_remove_checkmark \
   106_verCode_1264 \
   107_pack_report_extract \
+  108_bundle_evidence_fresh_memo \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then

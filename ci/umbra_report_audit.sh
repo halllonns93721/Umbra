@@ -574,5 +574,45 @@ else:
                 sys.exit(1)
 ' 2>/dev/null || { echo "EVIDENCE-GATE: AUDIT-MISCONFIG: E1 evidence-table check failed (see above)"; exit 1; }
 
+# v8.7 patch 108: E3a/E3b — evidence files MUST be physically present + non-empty in
+# the packed bundle proof/. The evidence-gate may have PASSED on the work-dir copy,
+# but the cp into $BUNDLE_DIR/proof/ could silently fail (the v8.7 blocker #1).
+[ -s "proof/evidence_table.md" ] || FAIL "checkE3a: proof/evidence_table.md is missing or empty in the packed bundle (cp into bundle failed)"
+[ -s "proof/evidence_gate_proof.txt" ] || FAIL "checkE3b: proof/evidence_gate_proof.txt is missing or empty in the packed bundle (cp into bundle failed)"
+
+# v8.7 patch 108: H3-memo — the narrative (00_REPORT.txt / 00_CHAT_REPLY.txt / worklog.md)
+# MUST describe THIS commit. FAIL if the memo's verCode != 01_summary.json.version_code,
+# or if the memo names a different patch number than 01_summary.json.patch_name.
+python3 -c '
+import json, sys, re
+d = json.load(open("01_summary.json"))
+vc = str(d.get("version_code", ""))
+patch_name = str(d.get("patch_name", ""))
+patch_num = str(d.get("patch_number", ""))
+for nf in ["00_REPORT.txt", "00_CHAT_REPLY.txt", "worklog.md"]:
+    try:
+        content = open(nf, encoding="utf-8", errors="replace").read()
+    except FileNotFoundError:
+        continue
+    # Check verCode: the memo MUST mention the summary version_code, and MUST NOT
+    # mention a DIFFERENT 4-digit verCode (e.g. 1263 when summary says 1264).
+    vc_mentions = set(re.findall(r"\b(\d{4})\b", content))
+    if vc and vc in vc_mentions:
+        pass  # correct verCode mentioned
+    else:
+        # Is there a different 4-digit number that looks like a verCode (1260-1299 range)?
+        wrong_vc = [v for v in vc_mentions if v != vc and 1260 <= int(v) <= 1299]
+        if wrong_vc:
+            print("H3_MEMO_VERCODE_MISMATCH: " + nf + " mentions verCode(s) " + str(wrong_vc) + " but 01_summary.json.version_code = " + vc)
+            sys.exit(1)
+    # Check patch name: the memo MUST mention the summary patch_name (or its number).
+    if patch_name and patch_name not in content and patch_num not in content:
+        # Allow if the memo mentions a different patch — flag it.
+        other_patch = re.search(r"patch[_ ](\d{2,3})", content, re.IGNORECASE)
+        if other_patch and other_patch.group(1) != patch_num:
+            print("H3_MEMO_PATCH_MISMATCH: " + nf + " mentions patch " + other_patch.group(1) + " but 01_summary.json.patch_number = " + patch_num)
+            sys.exit(1)
+' 2>/dev/null || FAIL "checkH3memo: narrative verCode/patch mismatches 01_summary.json (stale memo not overwritten)"
+
 # ALL CHECKS PASSED — print the success token as the final stdout line (F2).
 echo "REPORT_AUDIT_OK"

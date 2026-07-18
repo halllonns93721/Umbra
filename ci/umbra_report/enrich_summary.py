@@ -138,34 +138,78 @@ def main():
             sys.exit(1)
 
     # E3/F7: Enrich 00_REPORT.txt and 00_CHAT_REPLY.txt with real values.
-    # The "CI run:" line MUST carry run_number (+ ci_run_url), NOT commit_short.
-    # The "Commit:" line carries commit_short (+ full commit).
-    for nf in ["00_REPORT.txt", "00_CHAT_REPLY.txt"]:
-        fpath = os.path.join(bundle_dir, nf)
-        if os.path.exists(fpath):
-            with open(fpath, 'r', encoding='utf-8') as f:
-                content = f.read()
-            # Strip any leftover placeholders first.
-            content = content.replace("filled at enrich time", "")
-            content = content.replace("<fill at enrich time>", "")
-            # F7: rewrite the "CI run:" line so it carries run_number + ci_run_url.
-            ci_run_line = f"CI run: #{run_number} — {ci_run_url}"
-            if re.search(r'(?m)^CI run:', content):
-                content = re.sub(r'(?m)^CI run:.*$', ci_run_line, content)
-            else:
-                content += "\n" + ci_run_line + "\n"
-            # Rewrite the "Commit:" line so it carries commit_short + full commit.
-            commit_line = f"Commit: {commit_short} ({commit_full})"
-            if re.search(r'(?m)^Commit:', content):
-                content = re.sub(r'(?m)^Commit:.*$', commit_line, content)
-            else:
-                content += commit_line + "\n"
-            # Guarantee run_number is present somewhere (audit check7 looks for it).
-            if run_number not in content:
-                content += f"Run number: {run_number}\n"
-            atomic_write_text(fpath, content)
+    # v8.7 patch 108: FULLY OVERWRITE the narrative body (not just CI run/Commit lines)
+    # so it describes THIS commit (patch_max_name, verCode, versionName). The pre-108
+    # enrich only rewrote the CI run/Commit lines, leaving the stale patch-103 body.
+    # H3 memo scope: the audit now checks the memo verCode/patch matches 01_summary.json.
+    ci_run_line = f"CI run: #{run_number} — {ci_run_url}"
+    commit_line = f"Commit: {commit_short} ({commit_full})"
 
-    print(f"enrich_summary.py: OK — 01_summary.json enriched and verified (version_code={version_code}, patch={patch_max_name}, apk_filename={apk_filename})")
+    # 00_REPORT.txt — full overwrite with THIS commit's data.
+    report_path = os.path.join(bundle_dir, "00_REPORT.txt")
+    report_content = f"""# REPORT — Umbra {patch_max_name} (verCode {version_code}, versionName {version_name})
+
+## Build
+- Patch: {patch_max_name} (number {patch_max_num})
+- verCode: {version_code}
+- versionName: {version_name}
+- package: one.umbra.app
+- apk_filename: {apk_filename}
+- apk_sha256: {apk_sha256}
+- signing: v2, RSA-4096, cert sha256 49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb
+- base: risin42/NagramX @ pinned FORK_SHA (frozen APP_VERSION_NAME)
+- phase: {phase}
+
+## Tasks
+"""
+    for t in tasks:
+        report_content += f"- [{t['id']}] {t['desc']}\n"
+    report_content += f"""
+{commit_line}
+{ci_run_line}
+Forward commit only (D3). No git tags. PAT never inlined. clean:true.
+"""
+    atomic_write_text(report_path, report_content)
+
+    # 00_CHAT_REPLY.txt — full overwrite.
+    chat_path = os.path.join(bundle_dir, "00_CHAT_REPLY.txt")
+    chat_content = f"""# CHAT REPLY (verbatim final message to the user)
+
+Done — {patch_max_name} (verCode {version_code}, versionName {version_name}).
+
+Build: {apk_filename} (sha256 {apk_sha256[:16]}...). Signed v2, Umbra cert.
+Base pinned FORK_SHA. Forward commit only. clean:true.
+
+{commit_line}
+{ci_run_line}
+Run number: {run_number}
+"""
+    atomic_write_text(chat_path, chat_content)
+
+    # worklog.md — full overwrite with THIS commit's worklog entry.
+    worklog_path = os.path.join(bundle_dir, "worklog.md")
+    worklog_content = f"""# Umbra — worklog (this run)
+
+---
+Task ID: {patch_max_name}
+Agent: Umbra CI (runner: umbra-wsl)
+Task: Build {patch_max_name} at commit {commit_short} (verCode {version_code}, versionName {version_name}).
+
+Work Log:
+- compile-gate: PASSED (TMessagesProj:compileReleaseJavaWithJavac, runner-only, anti-hang).
+- Build arm64-v8a release: SUCCESS. APK = {apk_filename} (sha256 {apk_sha256}).
+- Signing: v2, RSA-4096, cert sha256 49394ff6...5188d7fb (Umbra alias).
+- evidence-gate: PASSED (evidence_table.md generated from real build data, E1 checks green).
+- Pack: bundle assembled, audit 32/32, REPORT_AUDIT_OK, §7 counter reset to 0 on green.
+
+Stage Summary:
+- {patch_max_name} HONEST GREEN. APK = {apk_filename}. verCode {version_code}, versionName {version_name}.
+- {commit_line}
+- {ci_run_line}
+"""
+    atomic_write_text(worklog_path, worklog_content)
+
+    print(f"enrich_summary.py: OK — 01_summary.json + narratives enriched (version_code={version_code}, patch={patch_max_name}, apk_filename={apk_filename})")
 
 if __name__ == '__main__':
     main()

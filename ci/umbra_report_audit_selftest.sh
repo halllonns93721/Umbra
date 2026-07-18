@@ -131,6 +131,14 @@ CGEOF
 | APK signed v2 | CONFIRMED | proof/apksigner_aapt_proof.txt: "Verified using v2 scheme (APK Signature Scheme v2): true" | sha256 deadbeef |
 | patch ceiling | INFERRED | ls patches/rebrand/ shows 103 as highest | — |
 ETEOF
+    # v8.7 patch 108: evidence_gate_proof.txt MUST be present + non-empty (E3b check).
+    echo "=== evidence_gate_proof.txt (fixture) ===" > "$dir/proof/evidence_gate_proof.txt"
+    echo "EVIDENCE-GATE: PASS (fixture)" >> "$dir/proof/evidence_gate_proof.txt"
+    # v8.7 patch 108: H3-memo — narratives MUST match 01_summary.json verCode/patch.
+    # Base summary has patch_number=94, version_code=1255. Narratives must mention 1255 + patch 94.
+    printf 'Report for commit abcdef1 run 1.\nCI run: #1 — https://github.com/test/test/actions/runs/123\nPatch 94 test_patch. verCode 1255.\nCommit: abcdef1 (abcdef1234567890abcdef1234567890abcdef12)\n' > "$dir/00_REPORT.txt"
+    printf 'Reply for commit abcdef1 run 1.\nCI run: #1 — https://github.com/test/test/actions/runs/123\nPatch 94 test_patch. verCode 1255.\nCommit: abcdef1 (abcdef1234567890abcdef1234567890abcdef12)\n' > "$dir/00_CHAT_REPLY.txt"
+    printf 'Worklog for run 1. Patch 94 test_patch. verCode 1255.\n' > "$dir/worklog.md"
 }
 
 # (a) missing-comma JSON
@@ -400,6 +408,24 @@ cat > "$TMPDIR/ff/proof/evidence_table.md" <<'EOF'
 | compile-gate wired | PROVEN | grep -n 'id: compile-gate' build.yml returns L509 | repo@56766f3 |
 EOF
 run_fixture "E1a-invalid-status" "$TMPDIR/ff"
+
+# (gg) v8.7 patch 108: missing proof/evidence_table.md in bundle → AUDIT FAIL (E3a).
+make_base_tree "$TMPDIR/gg"; rm -f "$TMPDIR/gg/proof/evidence_table.md"
+run_fixture "E3a-missing-evidence-table" "$TMPDIR/gg"
+
+# (hh) v8.7 patch 108: empty proof/evidence_gate_proof.txt → AUDIT FAIL (E3b).
+make_base_tree "$TMPDIR/hh"; : > "$TMPDIR/hh/proof/evidence_gate_proof.txt"
+run_fixture "E3b-empty-evidence-gate-proof" "$TMPDIR/hh"
+
+# (ii) v8.7 patch 108: memo verCode mismatch (1263 in memo vs 1255 in summary) → AUDIT FAIL.
+make_base_tree "$TMPDIR/ii"
+printf 'Report for commit abcdef1 run 1.\nCI run: #1 — https://github.com/test/test/actions/runs/123\nPatch 94 test_patch. verCode 1263 (WRONG).\nCommit: abcdef1 (abcdef1234567890abcdef1234567890abcdef12)\n' > "$TMPDIR/ii/00_REPORT.txt"
+run_fixture "H3memo-verCode-mismatch" "$TMPDIR/ii"
+
+# (jj) v8.7 patch 108: memo patch mismatch (patch 103 in memo vs 94 in summary) → AUDIT FAIL.
+make_base_tree "$TMPDIR/jj"
+printf 'Report for commit abcdef1 run 1.\nCI run: #1 — https://github.com/test/test/actions/runs/123\nPatch 103 wrong_patch. verCode 1255.\nCommit: abcdef1 (abcdef1234567890abcdef1234567890abcdef12)\n' > "$TMPDIR/jj/00_REPORT.txt"
+run_fixture "H3memo-patch-mismatch" "$TMPDIR/jj"
 
 echo; echo "SELF-TEST RESULTS: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1

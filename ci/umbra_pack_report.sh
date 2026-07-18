@@ -108,14 +108,32 @@ echo "F4: delivered APK = $DELIVERED_APK  sha256=$DELIVERED_SHA  size=$DELIVERED
 STAMP="$(date -u +%Y%m%d_%H%M%S)"
 BUNDLE_DIR="build_reports/umbra_p${PATCH_NUM}_${SHORT}_${STAMP}"
 mkdir -p "$BUNDLE_DIR"/{patches,proof}
-# v8.7 patch 104: copy evidence files (generated BEFORE Pack) into the bundle.
-cp -f proof/evidence_table.md "$BUNDLE_DIR/proof/" 2>/dev/null || true
-cp -f proof/evidence_gate_proof.txt "$BUNDLE_DIR/proof/" 2>/dev/null || true
-if [ -d ci/umbra_report/incoming ]; then
-  cp -f ci/umbra_report/incoming/00_REPORT.txt "$BUNDLE_DIR/" 2>/dev/null || true
-  cp -f ci/umbra_report/incoming/00_CHAT_REPLY.txt "$BUNDLE_DIR/" 2>/dev/null || true
-  cp -f ci/umbra_report/incoming/worklog.md "$BUNDLE_DIR/" 2>/dev/null || true
-  cp -f ci/umbra_report/incoming/01_summary.json "$BUNDLE_DIR/" 2>/dev/null || true
+# v8.7 patch 108: copy evidence files from their ABSOLUTE generation path.
+# The generate-evidence + evidence-gate steps (working-directory: extera-src) write
+# to extera-src/proof/evidence_table.md + extera-src/proof/evidence_gate_proof.txt.
+# This script also runs from extera-src, so proof/ is relative to extera-src.
+# HARD-FAIL if either is missing or empty (no || true masking — patch 108 fix).
+EVIDENCE_TABLE_SRC="proof/evidence_table.md"
+EVIDENCE_GATE_PROOF_SRC="proof/evidence_gate_proof.txt"
+if [ ! -s "$EVIDENCE_TABLE_SRC" ]; then
+  echo "::error::F1: $EVIDENCE_TABLE_SRC is missing or empty in the work dir (cwd=$(pwd)). The generate-evidence step must have failed. Aborting."
+  exit 1
+fi
+if [ ! -s "$EVIDENCE_GATE_PROOF_SRC" ]; then
+  echo "::error::F1: $EVIDENCE_GATE_PROOF_SRC is missing or empty in the work dir (cwd=$(pwd)). The evidence-gate step must have failed. Aborting."
+  exit 1
+fi
+cp -f "$EVIDENCE_TABLE_SRC" "$BUNDLE_DIR/proof/evidence_table.md"
+cp -f "$EVIDENCE_GATE_PROOF_SRC" "$BUNDLE_DIR/proof/evidence_gate_proof.txt"
+# Post-copy hard-verify: the files MUST be in the bundle proof/ + non-empty.
+[ -s "$BUNDLE_DIR/proof/evidence_table.md" ] || { echo "::error::F1: evidence_table.md not copied into bundle proof/ (missing/empty)"; exit 1; }
+[ -s "$BUNDLE_DIR/proof/evidence_gate_proof.txt" ] || { echo "::error::F1: evidence_gate_proof.txt not copied into bundle proof/ (missing/empty)"; exit 1; }
+echo "patch 108: evidence files copied to bundle proof/ (evidence_table.md=$(wc -c < "$BUNDLE_DIR/proof/evidence_table.md") bytes, evidence_gate_proof.txt=$(wc -c < "$BUNDLE_DIR/proof/evidence_gate_proof.txt") bytes)"
+if [ -d "$GITHUB_WORKSPACE/ci/umbra_report/incoming" ]; then
+  cp -f "$GITHUB_WORKSPACE/ci/umbra_report/incoming/00_REPORT.txt" "$BUNDLE_DIR/" 2>/dev/null || true
+  cp -f "$GITHUB_WORKSPACE/ci/umbra_report/incoming/00_CHAT_REPLY.txt" "$BUNDLE_DIR/" 2>/dev/null || true
+  cp -f "$GITHUB_WORKSPACE/ci/umbra_report/incoming/worklog.md" "$BUNDLE_DIR/" 2>/dev/null || true
+  cp -f "$GITHUB_WORKSPACE/ci/umbra_report/incoming/01_summary.json" "$BUNDLE_DIR/" 2>/dev/null || true
 fi
 
 # --- F5: anti-stale — only enforce narrative re-authoring when THIS commit added a patch ---
