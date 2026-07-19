@@ -56,6 +56,7 @@ for step in \
   106_verCode_1264 \
   107_pack_report_extract \
   108_bundle_evidence_fresh_memo \
+  109_awg_engine_bundle \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
