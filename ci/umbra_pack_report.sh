@@ -48,6 +48,11 @@ mkdir -p "$UMBRA_DELIVERABLES_DIR"
 cd "$GITHUB_WORKSPACE"
 echo "cwd: $(pwd)"
 
+# v8.7 E2 (patch 109 pivot): AAR sha256 CI gate — runs BEFORE any packing.
+# Hard-FAILs the job if the amneziawg-android AAR sha256/size/name != pinned values.
+# This replaces the in-build.gradle Gradle gate task (which hit config-cache + AGP-timing issues).
+bash "$(dirname "$0")/umbra_verify_awg_aar.sh"
+
 # --- compute PATCH_MAX (highest patches/NN_*.py) — NUMERIC sort ---
 PATCH_MAX="$(ls -1 patches/rebrand/[0-9]*_*.py 2>/dev/null | xargs -n1 basename 2>/dev/null | sort -t_ -k1,1n | tail -1 | sed 's/\.py$//')"
 if [ -z "$PATCH_MAX" ]; then
