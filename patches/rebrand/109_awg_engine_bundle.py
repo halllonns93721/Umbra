@@ -66,15 +66,18 @@ if AAR_DEP_LINE not in s:
     print(f"  build.gradle: 1 edit (add AAR dependency: com.zaneschepke:amneziawg-android:2.3.7)")
 
 # EDIT 1c: add sha256 gate task at the end of build.gradle (after the dependencies block)
+# v8.7 E2 (patch 109 fix): CONFIGURATION-CACHE COMPATIBLE.
+# 'configurations' and 'gradle' are referenced ONLY at configuration time (inside
+# register{}, OUTSIDE doLast). Results are captured into locals. doLast touches
+# ONLY captured vars — no 'configurations', no 'gradle.', no 'project.' inside doLast.
 GATE_TASK = '''
 // =====================================================================
-// v8.7 E2 (patch 109): sha256 gate for the AmneziaWG AAR — HARDENED.
+// v8.7 E2 (patch 109): sha256 gate for the AmneziaWG AAR — CONFIG-CACHE SAFE.
 //
-// PITFALL AVOIDED: runtimeClasspath resolves the AGP-TRANSFORMED artifact
-// (exploded dir / classes.jar), NOT the original .aar. Hashing that gives a
-// false sha256. Instead, we use an ArtifactView with LenientConfiguration
-// filtered to artifactType='aar' + component group 'com.zaneschepke', which
-// resolves the ORIGINAL .aar file from the Gradle modules cache.
+// CONFIGURATION-CACHE COMPATIBLE: 'configurations' and 'gradle' are accessed
+// ONLY at configuration time (inside register{}, outside doLast). The ArtifactView
+// is resolved at config time and captured as a FileCollection input. doLast
+// touches ONLY captured locals — no project-level script objects at execution time.
 //
 // MANDATORY SELF-CHECK: the hashed file MUST be named
 // 'amneziawg-android-2.3.7.aar' AND be exactly 13107807 bytes. If zero AAR
@@ -89,64 +92,35 @@ def umbraAwgAarExpectedSize = 13107807L
 tasks.register('verifyAmneziawgAarSha256') {
     group = 'verification'
     description = 'Verify the AmneziaWG AAR original .aar sha256 + size match pinned values.'
+    // CONFIG TIME (allowed): resolve view + capture FileCollection & cache dir.
+    // These references to 'configurations' and 'gradle' happen at configuration
+    // time, NOT inside doLast — configuration-cache compatible.
+    def aarView = configurations.runtimeClasspath.incoming.artifactView { vc ->
+        vc.lenient = true
+        vc.componentFilter { id -> id.group == 'com.zaneschepke' && id.module == 'amneziawg-android' }
+        vc.attributes { it.attribute(org.gradle.api.attributes.ArtifactTypeDefinition.ARTIFACT_TYPE, 'aar') }
+    }.artifacts.artifactFiles
+    inputs.files(aarView)
+    def cacheDir = new File(gradle.gradleUserHomeDir, "caches/modules-2/files-2.1/com.zaneschepke/amneziawg-android/2.3.7")
+    def expectedSha = umbraAwgAarSha256
+    def expectedSize = umbraAwgAarExpectedSize
     doLast {
-        // Resolve the ORIGINAL .aar (not the AGP-transformed runtimeClasspath artifact).
-        // ArtifactView with lenient config + artifactType='aar' filter gives us the
-        // raw .aar file from ~/.gradle/caches/modules-2/files-2.1/com.zaneschepke/...
-        def aarFiles = []
-        try {
-            def view = configurations.runtimeClasspath.incoming.artifactView { config ->
-                config.lenient = true
-                config.componentFilter { id -> id.group == 'com.zaneschepke' && id.module == 'amneziawg-android' }
-                config.attributes { it.attribute(org.gradle.api.attributes.ArtifactTypeDefinition.ARTIFACT_TYPE, 'aar') }
-            }
-            aarFiles = view.artifacts.artifacts.collect { it.file }
-        } catch (Exception e) {
-            throw new GradleException("AWG sha256 GATE FAIL: could not resolve artifact view: ${e.message}")
+        // EXECUTION TIME: touch ONLY captured locals (aarView, cacheDir, expectedSha, expectedSize).
+        // NO 'configurations', NO 'gradle.', NO 'project.' here.
+        def aarFiles = aarView.files.findAll { it.name.endsWith('.aar') }
+        if (aarFiles.isEmpty() && cacheDir.exists()) {
+            cacheDir.eachFileRecurse { f -> if (f.name == 'amneziawg-android-2.3.7.aar') aarFiles << f }
         }
-
-        // Filter to files named *.aar (the view may still return transformed artifacts
-        // on some AGP versions; only accept actual .aar files).
-        aarFiles = aarFiles.findAll { it.name.endsWith('.aar') }
-
-        if (aarFiles.isEmpty()) {
-            // Fallback: scan the Gradle modules cache directly.
-            def gradleCacheDir = new File(gradle.gradleUserHomeDir, "caches/modules-2/files-2.1/com.zaneschepke/amneziawg-android/2.3.7")
-            logger.lifecycle("AWG sha256 GATE: artifactView returned no .aar files; scanning Gradle cache at ${gradleCacheDir.absolutePath}")
-            if (gradleCacheDir.exists()) {
-                gradleCacheDir.eachFileRecurse { f ->
-                    if (f.name == 'amneziawg-android-2.3.7.aar') { aarFiles << f }
-                }
-            }
-        }
-
-        if (aarFiles.isEmpty()) {
-            throw new GradleException("AWG sha256 GATE FAIL: zero .aar files found for com.zaneschepke:amneziawg-android:2.3.7. The dependency may be missing or the Gradle cache is empty. Run assembleRelease with --refresh-dependencies first.")
-        }
-
-        // SELF-CHECK: exactly ONE .aar file, named correctly, with the expected size.
-        if (aarFiles.size() > 1) {
-            throw new GradleException("AWG sha256 GATE FAIL: found ${aarFiles.size()} .aar files (expected 1): ${aarFiles.collect { it.absolutePath }}")
-        }
+        if (aarFiles.isEmpty()) throw new GradleException("AWG sha256 GATE FAIL: zero .aar files found for com.zaneschepke:amneziawg-android:2.3.7")
+        if (aarFiles.size() > 1) throw new GradleException("AWG sha256 GATE FAIL: found ${aarFiles.size()} .aar files: ${aarFiles*.absolutePath}")
         def aarFile = aarFiles[0]
-        if (aarFile.name != 'amneziawg-android-2.3.7.aar') {
-            throw new GradleException("AWG sha256 GATE FAIL: AAR file name is '${aarFile.name}' but expected 'amneziawg-android-2.3.7.aar'. The version may have been silently bumped.")
-        }
-        def actualSize = aarFile.length()
-        if (actualSize != umbraAwgAarExpectedSize) {
-            throw new GradleException("AWG sha256 GATE FAIL: AAR size is ${actualSize} bytes but expected ${umbraAwgAarExpectedSize}. The artifact may have been tampered with or silently bumped.")
-        }
-
-        // Compute sha256 of the ORIGINAL .aar file.
+        if (aarFile.name != 'amneziawg-android-2.3.7.aar') throw new GradleException("AWG sha256 GATE FAIL: name ${aarFile.name} != amneziawg-android-2.3.7.aar")
+        if (aarFile.length() != expectedSize) throw new GradleException("AWG sha256 GATE FAIL: size ${aarFile.length()} != ${expectedSize}")
         def md = java.security.MessageDigest.getInstance('SHA-256')
         aarFile.withInputStream { is -> byte[] buf = new byte[8192]; int n; while ((n = is.read(buf)) > 0) { md.update(buf, 0, n) } }
         def computed = md.digest().collect { String.format('%02x', it) }.join('')
-
-        logger.lifecycle("AWG sha256 GATE: AAR=${aarFile.name} size=${actualSize} computed=${computed} pinned=${umbraAwgAarSha256}")
-
-        if (computed != umbraAwgAarSha256) {
-            throw new GradleException("AWG sha256 GATE FAIL: computed sha256 (${computed}) != pinned (${umbraAwgAarSha256}). The AAR has been tampered with or silently bumped.")
-        }
+        logger.lifecycle("AWG sha256 GATE: AAR=${aarFile.name} size=${aarFile.length()} computed=${computed} pinned=${expectedSha}")
+        if (computed != expectedSha) throw new GradleException("AWG sha256 GATE FAIL: computed ${computed} != pinned ${expectedSha}")
         logger.lifecycle("AWG sha256 GATE: PASS (name OK, size OK, sha256 OK)")
     }
 }
