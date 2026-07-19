@@ -53,15 +53,23 @@ orig = s
 # EDIT 1a: verCode bump
 s = replace_exact(s, "def verCode = 1264", "def verCode = 1265", 1, "build.gradle verCode 1264->1265", chg)
 
-# EDIT 1b: add AAR dependency (before the last 'compileOnly fileTree' line)
-AAR_DEP_LINE = "    implementation 'com.zaneschepke:amneziawg-android:2.3.7' // AmneziaWG engine (Phase B, Apache-2.0)"
+# EDIT 1b: add AAR dependency with exclude for material (R8 dedup fix).
+# NagramX vendors com.google.android.material.color.utilities.* in-source (7 files
+# incl. Blend.java). The AAR transitively pulls hevtunnel:1.0.1 which pulls
+# com.google.android.material:material:1.12.0, duplicating those classes at R8 time.
+# Fix: exclude the material transitive so only the vendored source copy is used.
+AAR_DEP_LINE = """    implementation('com.zaneschepke:amneziawg-android:2.3.7') { // AmneziaWG engine (Phase B, Apache-2.0)
+        // R8 dedup: NagramX vendors com.google.android.material.color.utilities.* in-source;
+        // the AAR transitively pulls com.google.android.material:material which duplicates them.
+        exclude group: 'com.google.android.material', module: 'material'
+    }"""
 AAR_MARKER = "    compileOnly fileTree('libs')"
-if AAR_DEP_LINE not in s:
+if "amneziawg-android" not in s:
     if AAR_MARKER not in s:
         raise SystemExit(f"PATCH 109 FAIL: marker '{AAR_MARKER}' not found in build.gradle")
     s = s.replace(AAR_MARKER, AAR_DEP_LINE + "\n" + AAR_MARKER, 1)
     chg[0] += 1
-    print(f"  build.gradle: 1 edit (add AAR dependency: com.zaneschepke:amneziawg-android:2.3.7)")
+    print(f"  build.gradle: 1 edit (add AAR dependency with material exclude: com.zaneschepke:amneziawg-android:2.3.7)")
 
 if s != orig:
     open(BG_PATH, "w", encoding="utf-8").write(s)
