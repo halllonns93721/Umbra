@@ -821,6 +821,79 @@ jobs:
           df -h /
           echo "--- gradle output is in the build step above ---"
 
+      # ═══════════════════════════════════════════════════════════════════
+      # UMBRA DEVICE TEST — instrumented AWG config-parser test on the real
+      # TECNO LH7n over Wireless ADB (192.168.0.60:5555, kept alive by
+      # adb-phone.service). Placed AFTER the DRAFT-release publish + report so
+      # a test failure NEVER blocks APK delivery or the evidence bundle.
+      #
+      # ROLLOUT SAFETY: continue-on-error:true for the first runs — the step
+      # reports PASS/FAIL to the job summary but does NOT turn the job red, so
+      # it neither burns a §7 red nor gates delivery. Once it is green across a
+      # few real pushes, PROMOTE to a hard gate: remove continue-on-error and
+      # move this step to BEFORE "Publish APK" if you want a red test to block
+      # delivery. Proven locally by ~/pD1_ci_dryrun.sh (BUILD SUCCESSFUL,
+      # GRADLE_RC=0) against the same assembled+rebranded extera-src tree.
+      # ═══════════════════════════════════════════════════════════════════
+      - name: Umbra device test (connectedDebugAndroidTest — AWG config parser on real device)
+        id: device-test
+        if: always() && steps.build.outputs.apk_name != ''
+        continue-on-error: true
+        timeout-minutes: 25
+        working-directory: extera-src
+        env:
+          ADB: /home/nikit/android/platform-tools/adb
+          DEVICE_SERIAL: 192.168.0.60:5555
+          TEST_CLASS: org.telegram.umbra.warp.UmbraAwgConfigParseTest
+        run: |
+          set -uo pipefail
+          export PATH=/usr/bin:$PATH
+          chmod +x ./gradlew
+          echo "## Device test (connectedDebugAndroidTest)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          # 1. Ensure the device is online. adb-phone.service normally keeps it
+          #    connected; reconnect defensively. A missing device is a SKIP
+          #    (non-fatal), never a hard failure of this diagnostic step.
+          "$ADB" connect "$DEVICE_SERIAL" || true
+          "$ADB" wait-for-device || true
+          if ! "$ADB" -s "$DEVICE_SERIAL" get-state 2>/dev/null | grep -q device; then
+            echo "::warning::Device $DEVICE_SERIAL not online — skipping device test (non-fatal)."
+            echo "- Result: SKIPPED (device offline)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          MODEL=$("$ADB" -s "$DEVICE_SERIAL" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
+          echo "- Device: \`${MODEL:-unknown}\` ($DEVICE_SERIAL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Test class: \`$TEST_CLASS\`" >> "$GITHUB_STEP_SUMMARY"
+
+          # 2. Run the instrumented test, filtered to the single umbra WARP class.
+          #    Uses the SAME assembled+rebranded extera-src tree (debug variant;
+          #    debug signing is used for instrumentation, release.keystore untouched).
+          echo "::group::connectedDebugAndroidTest ($TEST_CLASS)"
+          set +e
+          timeout 20m ./gradlew :TMessagesProj:connectedDebugAndroidTest \
+            -Pandroid.testInstrumentationRunnerArguments.class="$TEST_CLASS" \
+            --no-daemon -Dorg.gradle.daemon=false --max-workers=8 --stacktrace
+          RC=$?
+          set -e
+          echo "::endgroup::"
+
+          # 3. Report to the job summary + echo results (artifact upload is
+          #    quota-blocked, so surface everything in the log).
+          if [ "$RC" -eq 0 ]; then
+            echo "- Result: ✅ PASS" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::DEVICE TEST PASS — $TEST_CLASS green on $DEVICE_SERIAL."
+          else
+            echo "- Result: ❌ FAIL (rc=$RC)" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::DEVICE TEST FAIL (rc=$RC) — $TEST_CLASS on $DEVICE_SERIAL."
+            echo "=================== DEVICE TEST RESULTS (XML tail) ==================="
+            find TMessagesProj/build/outputs/androidTest-results -name '*.xml' -exec cat {} \; 2>/dev/null | tail -200 || true
+            echo "=================== END DEVICE TEST RESULTS ==================="
+          fi
+          # continue-on-error:true above means this exit does NOT fail the job
+          # during rollout; it only sets steps.device-test.outcome for later.
+          exit $RC
+
       - name: Umbra §7 increment red-run counter (on failure)
         # F5: runs only if a prior step failed. Increments the per-(branch, PATCH_MAX)
         # red counter in the delivery dir so the §7 gate hard-stops on the 3rd attempt.
