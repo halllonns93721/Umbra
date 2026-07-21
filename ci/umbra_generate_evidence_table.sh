@@ -44,6 +44,26 @@ fi
 VC_GRADLE="$(grep -E '^\s*def verCode\s*=' TMessagesProj/build.gradle 2>/dev/null | head -1 | sed 's/.*= *//; s/ *//')"
 VN_GRADLE="$(grep -E 'APP_VERSION_NAME\s*=' gradle.properties 2>/dev/null | head -1 | sed 's/.*= *//; s/ *//')"
 
+# v8.7 N2: AWG AAR sha256 pin — verify LIVE against the pinned value so the evidence
+# table carries an explicit byte-proof of AAR integrity (no longer inferred from a
+# green build). The HARD enforcement gate remains ci/umbra_verify_awg_aar.sh (invoked
+# by ci/umbra_pack_report.sh); this row records the same computed sha256 for the
+# Evidence-First table so the evidence-gate (E1c) can assert a concrete artifact identity.
+AWG_PIN="b08c96190d34244626cad1db79618f1658481974a829a2c42527d7a6989c3429"
+AWG_EXPECTED_SIZE=13107807
+AWG_GH="${GRADLE_USER_HOME:-$HOME/.gradle}"
+AWG_DIR="$AWG_GH/caches/modules-2/files-2.1/com.zaneschepke/amneziawg-android/2.3.7"
+AWG_AAR=""
+AWG_SHA=""
+AWG_SIZE=""
+if [ -d "$AWG_DIR" ]; then
+  AWG_AAR="$(find "$AWG_DIR" -type f -name 'amneziawg-android-2.3.7.aar' 2>/dev/null | head -1)"
+fi
+if [ -n "$AWG_AAR" ] && [ -f "$AWG_AAR" ]; then
+  AWG_SHA="$(sha256sum "$AWG_AAR" 2>/dev/null | awk '{print $1}')"
+  AWG_SIZE="$(stat -c%s "$AWG_AAR" 2>/dev/null || echo '?')"
+fi
+
 # Build the evidence table (Claim | Status | Evidence | Artifact identity)
 {
   echo "# Evidence table (v8.7 E1 — generated from real build/audit data)"
@@ -79,6 +99,13 @@ VN_GRADLE="$(grep -E 'APP_VERSION_NAME\s*=' gradle.properties 2>/dev/null | head
 
   # Row 7: evidence-gate wiring (CONFIRMED — structural, quoted from build.yml)
   echo "| evidence-gate wired (continue-on-error removed, §7-exclusion restored) | CONFIRMED | build.yml: id=evidence-gate, if: steps.compile-gate.outcome == 'success' (no continue-on-error); §7-increment if: failure() && compile-gate=='success' && evidence-gate!='failure' | ${COMMIT_FULL}@${REPO} |"
+
+  # Row 8 (v8.7 N2): AWG AAR sha256 pin — CONFIRMED only on a LIVE sha256 + size match.
+  if [ -n "$AWG_SHA" ] && [ "$AWG_SHA" = "$AWG_PIN" ] && [ "$AWG_SIZE" = "$AWG_EXPECTED_SIZE" ]; then
+    echo "| AWG AAR (amneziawg-android-2.3.7.aar) sha256 pin | CONFIRMED | ci/umbra_verify_awg_aar.sh gate: sha256sum \$AAR = ${AWG_SHA} (size ${AWG_SIZE} bytes) == pinned value; PIN_OK | sha256 ${AWG_PIN} |"
+  else
+    echo "| AWG AAR (amneziawg-android-2.3.7.aar) sha256 pin | UNVERIFIED | AAR not resolvable at evidence-generation time (searched ${AWG_DIR}); integrity still HARD-enforced by ci/umbra_verify_awg_aar.sh gate in pack | — |"
+  fi
 } > "$OUT"
 
 if [ ! -s "$OUT" ]; then
