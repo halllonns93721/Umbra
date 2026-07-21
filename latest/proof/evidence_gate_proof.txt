@@ -12,6 +12,7 @@
         run: |
           set -uo pipefail
           if bash "$GITHUB_WORKSPACE/ci/umbra_report_audit.sh" --evidence-gate proof/evidence_table.md; then
+            evidence_gate_outcome=pass
             echo "evidence_gate_outcome=pass" >> "$GITHUB_ENV"
           else
             echo "::error::EVIDENCE-GATE AUDIT-MISCONFIG — report rejected (class AUDIT-MISCONFIG, outside §7 ceiling, job FAILS)"
@@ -24,8 +25,8 @@
             awk '/name: Umbra evidence-gate \(v8.7 E1 patch 104/{p=1} p{print} /^      - name: Pack Umbra report/{if(p)exit}' "$GITHUB_WORKSPACE/.github/workflows/build.yml"
             echo
             echo "=== evidence-gate outcome (this run) ==="
-            echo "steps.evidence-gate.outcome = ${{ steps.evidence-gate.outcome }}"
-            echo "evidence_gate_outcome env = ${evidence_gate_outcome:-unset}"
+            echo "evidence-gate result (resolved in-step; this proof block only executes after the gate PASSES) = ${evidence_gate_outcome}"
+            echo "note (N1 fix): the GitHub context steps.evidence-gate.outcome is only observable to LATER steps, so the gate result is recorded here from the in-step shell variable to avoid an empty/unset proof line"
             echo
             echo "=== §7-increment guard (excludes evidence-gate failures) ==="
             grep -nE "^[[:space:]]*if:[[:space:]]*failure\(\)[[:space:]]*&&[[:space:]]*steps\.compile-gate\.outcome[[:space:]]*==[[:space:]]*'success'[[:space:]]*&&[[:space:]]*steps\.evidence-gate\.outcome[[:space:]]*!=" "$GITHUB_WORKSPACE/.github/workflows/build.yml" | head -1
@@ -38,10 +39,10 @@
       - name: Pack Umbra report to runner deliverables
 
 === evidence-gate outcome (this run) ===
-steps.evidence-gate.outcome = 
-evidence_gate_outcome env = unset
+evidence-gate result (resolved in-step; this proof block only executes after the gate PASSES) = pass
+note (N1 fix): the GitHub context steps.evidence-gate.outcome is only observable to LATER steps, so the gate result is recorded here from the in-step shell variable to avoid an empty/unset proof line
 
 === §7-increment guard (excludes evidence-gate failures) ===
-914:        if: failure() && steps.compile-gate.outcome == 'success' && steps.evidence-gate.outcome != 'failure'
+915:        if: failure() && steps.compile-gate.outcome == 'success' && steps.evidence-gate.outcome != 'failure'
 
 === AUDIT-MISCONFIG class (outside §7 ceiling, like COMPILE-FAIL; but FAILS the job) ===

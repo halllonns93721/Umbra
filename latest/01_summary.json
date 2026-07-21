@@ -2,16 +2,16 @@
   "patch_number": 109,
   "patch_name": "109_awg_engine_bundle",
   "phase": "infra_v8.7_evidence_gate_live",
-  "commit": "fd86bcb3ba462a4b9359acaf10f356dee4f9ce14",
-  "commit_short": "fd86bcb",
+  "commit": "c3471170da7322ebfa80611d440542fc18f112a1",
+  "commit_short": "c347117",
   "branch": "rebrand/umbra",
-  "ci_run_id": "29830080007",
-  "ci_run_url": "https://github.com/halllonns93721/MyForkTelegram/actions/runs/29830080007",
-  "run_number": "205",
+  "ci_run_id": "29833129661",
+  "ci_run_url": "https://github.com/halllonns93721/MyForkTelegram/actions/runs/29833129661",
+  "run_number": "207",
   "version_code": "1265",
   "version_name": "12.9.0",
   "package": "one.umbra.app",
-  "apk_sha256": "6d51127317f0e0aac36140fa4ff3b11cdce90554765b310c6b3d82214a9cb00e",
+  "apk_sha256": "2bbc4b4145867961cdff7add67c11898b3f65866231379fef9034c085feecf8e",
   "apk_filename": "umbra-v12.9.0-1265-arm64-v8a.apk",
   "signing": {
     "scheme_v2": true,
@@ -22,7 +22,7 @@
   "tasks": [
     {
       "id": 1,
-      "desc": "109_awg_engine_bundle: build at commit fd86bcb (verCode 1265, versionName 12.9.0)",
+      "desc": "109_awg_engine_bundle: build at commit c347117 (verCode 1265, versionName 12.9.0)",
       "expected_edits": 1,
       "applied_edits": 1
     },
@@ -34,7 +34,7 @@
     },
     {
       "id": 3,
-      "desc": "apk_sha256=6d51127317f0e0aa... apk_filename=umbra-v12.9.0-1265-arm64-v8a.apk",
+      "desc": "apk_sha256=2bbc4b4145867961... apk_filename=umbra-v12.9.0-1265-arm64-v8a.apk",
       "expected_edits": 1,
       "applied_edits": 1
     }

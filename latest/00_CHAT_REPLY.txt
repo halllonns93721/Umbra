@@ -2,9 +2,9 @@
 
 Done — 109_awg_engine_bundle (verCode 1265, versionName 12.9.0).
 
-Build: umbra-v12.9.0-1265-arm64-v8a.apk (sha256 6d51127317f0e0aa...). Signed v2, Umbra cert.
+Build: umbra-v12.9.0-1265-arm64-v8a.apk (sha256 2bbc4b4145867961...). Signed v2, Umbra cert.
 Base pinned FORK_SHA. Forward commit only. clean:true.
 
-Commit: fd86bcb (fd86bcb3ba462a4b9359acaf10f356dee4f9ce14)
-CI run: #205 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29830080007
-Run number: 205
+Commit: c347117 (c3471170da7322ebfa80611d440542fc18f112a1)
+CI run: #207 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29833129661
+Run number: 207

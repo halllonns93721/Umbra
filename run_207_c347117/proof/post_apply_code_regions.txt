@@ -1,0 +1,39 @@
+=== POST-APPLY: 109_awg_engine_bundle code regions ===
+--- grep 'Umbra STEP 109' in UmbraBackgroundActivity.java ---
+
+--- grep 'Umbra STEP 109' in NotificationsService.java ---
+
+--- grep 'Umbra STEP 109' in NekoSettingsActivity.java ---
+
+--- UmbraBgFullScreen strings (EN+RU) ---
+extera-src/TMessagesProj/src/main/res/values/strings_nax.xml:374:    <string name="UmbraBgFullScreenCalls">Calls on lock screen</string>
+extera-src/TMessagesProj/src/main/res/values/strings_nax.xml:375:    <string name="UmbraBgFullScreenGranted">Granted</string>
+extera-src/TMessagesProj/src/main/res/values/strings_nax.xml:376:    <string name="UmbraBgFullScreenNeeded">Permission needed</string>
+extera-src/TMessagesProj/src/main/res/values/strings_nax.xml:377:    <string name="UmbraBgFullScreenGuide">On this phone, permission to show calls over the lock screen is granted by the pop-up that appears the first time a call arrives — tap Allow once there. It may reset after an app update, so allow it again if needed. The button below opens Android\'s full-screen-notifications setting as a secondary control.</string>
+extera-src/TMessagesProj/src/main/res/values/strings_nax.xml:378:    <string name="UmbraBgFullScreenOpenSettings">Open settings</string>
+extera-src/TMessagesProj/src/main/res/values/strings_nax.xml:379:    <string name="UmbraBgFullScreenClose">Close</string>
+extera-src/TMessagesProj/src/main/res/values/strings_nax.xml:380:    <string name="UmbraBgFullScreenConfigure">Configure</string>
+extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:360:    <string name="UmbraBgFullScreenCalls">Звонки на экране блокировки</string>
+extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:361:    <string name="UmbraBgFullScreenGranted">Разрешено</string>
+extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:362:    <string name="UmbraBgFullScreenNeeded">Требуется разрешение</string>
+extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:363:    <string name="UmbraBgFullScreenGuide">На этом телефоне разрешение показывать звонки поверх экрана блокировки выдаётся во всплывающем окне при первом входящем звонке — нажмите там «Да» один раз. После обновления приложения оно может сброситься — тогда разрешите снова. Кнопка ниже открывает системную настройку полноэкранных уведомлений как дополнительный переключатель.</string>
+extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:364:    <string name="UmbraBgFullScreenOpenSettings">Открыть настройки</string>
+extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:365:    <string name="UmbraBgFullScreenClose">Закрыть</string>
+extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_nax.xml:366:    <string name="UmbraBgFullScreenConfigure">Настроить</string>
+
+--- PasscodeShowInSettings strings (EN+RU) ---
+extera-src/TMessagesProj/src/main/res/values/strings_neko.xml:116:    <string name="PasscodeShowInSettings">Show in Umbra settings</string>
+extera-src/TMessagesProj/src/main/res/values/strings_neko.xml:117:    <string name="PasscodeShowInSettingsAbout">After hiding, you can **ONLY** open this page by link:</string>
+extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_neko.xml:116:    <string name="PasscodeShowInSettings">Показывать в «Настройках Umbra»</string>
+extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_neko.xml:117:    <string name="PasscodeShowInSettingsAbout">После скрытия вы сможете открыть эту страницу **ТОЛЬКО** по ссылке:</string>
+
+--- Build row UMBRA_BUILD (NekoSettingsActivity) ---
+81:    private int buildStampRow; // Umbra: build stamp
+98:        buildStampRow = addRow(); // Umbra: build stamp (first row)
+449:                    if (position == buildStampRow) {
+450:                        String buildStamp = "Build: " + org.telegram.messenger.BuildConfig.UMBRA_BUILD; // Umbra STEP 89: UMBRA_BUILD = <shortsha>-<runnumber>
+451:                        textCell.setTextAndIcon(buildStamp, 0, false);
+
+--- version code ---
+def verCode = 1265
+        versionCode verCode

@@ -1,0 +1,59 @@
+=== ci_gate_proof.txt (H5: compile-gate wiring) ===
+--- extracted from .github/workflows/build.yml ---
+      - name: Umbra compile-gate (runner-only, outside §7 ceiling, anti-hang)
+        # v8.6 H2: the SOLE compilation authority. Runs a flavored compile-only task
+        # BEFORE the full build. COMPILE-FAIL / COMPILE-TIMEOUT = red job but MUST NOT
+        # increment the §7 counter (the increment step is gated on
+        # steps.compile-gate.outcome == 'success'). §7 counts only post-compile
+        # build/sign/deliver reds.
+        # Anti-hang: step timeout-minutes:30 + shell `timeout 25m` + -Dorg.gradle.daemon=false.
+        # A timeout is a COMPILE-FAIL (fails fast, does NOT burn §7).
+        # NO continue-on-error: a compile failure makes the job red (all subsequent
+        # if: success() steps are skipped). The §7 increment step is also skipped
+        # (its condition requires steps.compile-gate.outcome == 'success').
+        id: compile-gate
+        timeout-minutes: 30
+        working-directory: extera-src
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: "8"
+        run: |
+          export PATH=/usr/bin:$PATH
+          chmod +x ./gradlew
+          # D3: resolve the compile-only task matching the SHIPPED build type.
+          # NagramX has NO product flavors. The build runs assembleRelease, so the
+          # compile-only task is compileReleaseJavaWithJavac. FAIL LOUDLY if the
+          # build type cannot be resolved (never silently fall back).
+          if ! grep -qE "release[[:space:]]*\{" TMessagesProj/build.gradle 2>/dev/null; then
+            echo "::error::COMPILE-GATE MISCONFIG: build type release not found. Class COMPILE-FAIL."
+            exit 1
+          fi
+          TASK="TMessagesProj:compileReleaseJavaWithJavac"
+          echo "RESOLVED_TASK=$TASK" >> "$GITHUB_ENV"
+          echo "::group::compile-gate: $TASK"
+          # timeout 25m = hard shell ceiling (anti-hang). --no-daemon + -Dorg.gradle.daemon=false
+          # ensures no daemon lingers.
+          timeout 25m ./gradlew "$TASK" --no-daemon -Dorg.gradle.daemon=false --max-workers=8 --stacktrace
+          G2_RC=$?
+          echo "::endgroup::"
+          if [ "$G2_RC" -ne 0 ]; then
+            echo "::error::COMPILE-GATE FAILED (patch ${{ steps.bsha.outputs.short }}): $TASK failed (rc=$G2_RC). Class COMPILE-FAIL or COMPILE-TIMEOUT — the §7 counter will NOT be incremented."
+            # Upload the javac log as an artifact for diagnosis.
+            echo "--- compile-gate javac log (last 200 lines) ---"
+            tail -200 build/reports/problems/problems-report.html 2>/dev/null || true
+            exit 1
+          fi
+          echo "compile-gate: PASS — $TASK compiles clean. Proceeding to full build."
+
+      - name: Upload compile-gate javac log (on COMPILE-FAIL)
+
+=== compile-gate outcome (this run) ===
+steps.compile-gate.outcome = success
+
+=== RESOLVED compile task (D3) ===
+resolved_task = TMessagesProj:compileReleaseJavaWithJavac
+
+=== Build step guard (real YAML if: line) ===
+561:        if: steps.compile-gate.outcome == 'success'
+
+=== increment guard (real YAML if: line) ===
+915:        if: failure() && steps.compile-gate.outcome == 'success' && steps.evidence-gate.outcome != 'failure'

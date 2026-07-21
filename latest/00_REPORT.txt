@@ -6,16 +6,16 @@
 - versionName: 12.9.0
 - package: one.umbra.app
 - apk_filename: umbra-v12.9.0-1265-arm64-v8a.apk
-- apk_sha256: 6d51127317f0e0aac36140fa4ff3b11cdce90554765b310c6b3d82214a9cb00e
+- apk_sha256: 2bbc4b4145867961cdff7add67c11898b3f65866231379fef9034c085feecf8e
 - signing: v2, RSA-4096, cert sha256 49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb
 - base: risin42/NagramX @ pinned FORK_SHA (frozen APP_VERSION_NAME)
 - phase: infra_v8.7_evidence_gate_live
 
 ## Tasks
-- [1] 109_awg_engine_bundle: build at commit fd86bcb (verCode 1265, versionName 12.9.0)
+- [1] 109_awg_engine_bundle: build at commit c347117 (verCode 1265, versionName 12.9.0)
 - [2] phase=infra_v8.7_evidence_gate_live: compile-gate + evidence-gate + Pack + §7-increment wiring for this run
-- [3] apk_sha256=6d51127317f0e0aa... apk_filename=umbra-v12.9.0-1265-arm64-v8a.apk
+- [3] apk_sha256=2bbc4b4145867961... apk_filename=umbra-v12.9.0-1265-arm64-v8a.apk
 
-Commit: fd86bcb (fd86bcb3ba462a4b9359acaf10f356dee4f9ce14)
-CI run: #205 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29830080007
+Commit: c347117 (c3471170da7322ebfa80611d440542fc18f112a1)
+CI run: #207 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29833129661
 Forward commit only (D3). No git tags. PAT never inlined. clean:true.

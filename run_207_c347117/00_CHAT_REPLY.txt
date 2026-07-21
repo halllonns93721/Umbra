@@ -1,0 +1,10 @@
+# CHAT REPLY (verbatim final message to the user)
+
+Done — 109_awg_engine_bundle (verCode 1265, versionName 12.9.0).
+
+Build: umbra-v12.9.0-1265-arm64-v8a.apk (sha256 2bbc4b4145867961...). Signed v2, Umbra cert.
+Base pinned FORK_SHA. Forward commit only. clean:true.
+
+Commit: c347117 (c3471170da7322ebfa80611d440542fc18f112a1)
+CI run: #207 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29833129661
+Run number: 207
