@@ -426,3 +426,6 @@ echo "=== $DELIVERY_DIR (ls -la) ==="
 ls -la "$DELIVERY_DIR"
 echo "=== umbra_deliverables INDEX.txt (tail) ==="
 tail -5 "$UMBRA_DELIVERABLES_DIR/INDEX.txt" 2>/dev/null || true
+
+# --- Umbra: доставка текстового отчёта в ветку reports (не-фатально) ---
+bash "$(dirname "$0")/umbra_deliver_report.sh" "$BUNDLE_DIR" || true
