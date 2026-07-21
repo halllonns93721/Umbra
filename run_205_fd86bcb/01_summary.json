@@ -1,0 +1,42 @@
+{
+  "patch_number": 109,
+  "patch_name": "109_awg_engine_bundle",
+  "phase": "infra_v8.7_evidence_gate_live",
+  "commit": "fd86bcb3ba462a4b9359acaf10f356dee4f9ce14",
+  "commit_short": "fd86bcb",
+  "branch": "rebrand/umbra",
+  "ci_run_id": "29830080007",
+  "ci_run_url": "https://github.com/halllonns93721/MyForkTelegram/actions/runs/29830080007",
+  "run_number": "205",
+  "version_code": "1265",
+  "version_name": "12.9.0",
+  "package": "one.umbra.app",
+  "apk_sha256": "6d51127317f0e0aac36140fa4ff3b11cdce90554765b310c6b3d82214a9cb00e",
+  "apk_filename": "umbra-v12.9.0-1265-arm64-v8a.apk",
+  "signing": {
+    "scheme_v2": true,
+    "cert_sha256": "49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb",
+    "key_algo": "RSA",
+    "key_bits": 4096
+  },
+  "tasks": [
+    {
+      "id": 1,
+      "desc": "109_awg_engine_bundle: build at commit fd86bcb (verCode 1265, versionName 12.9.0)",
+      "expected_edits": 1,
+      "applied_edits": 1
+    },
+    {
+      "id": 2,
+      "desc": "phase=infra_v8.7_evidence_gate_live: compile-gate + evidence-gate + Pack + §7-increment wiring for this run",
+      "expected_edits": 1,
+      "applied_edits": 1
+    },
+    {
+      "id": 3,
+      "desc": "apk_sha256=6d51127317f0e0aa... apk_filename=umbra-v12.9.0-1265-arm64-v8a.apk",
+      "expected_edits": 1,
+      "applied_edits": 1
+    }
+  ]
+}
