@@ -3,18 +3,18 @@ whoami: nikit
 HOME: /home/nikit
 UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
 PATCH_MAX: 110_warp_config_scaffold
-Commit (buildkit): 5df672c (5df672c8c1b691a320bb94d68389ccf37f996be0)
-Run number: 210
-Job start epoch (real): 1784753131
-Resolved APK (THIS run): /home/nikit/umbra_deliverables/036/umbra-v12.9.0-1266-arm64-v8a.apk
-APK sha256 (DELIVERED): b6c9387bdca530c62160877cfad4b631c9edf899363c6ec9bcf4b8af87a88bf7
+Commit (buildkit): 9344594 (9344594185548c2946736c09513a2ea4fe2ca9ca)
+Run number: 212
+Job start epoch (real): 1784754370
+Resolved APK (THIS run): /home/nikit/umbra_deliverables/037/umbra-v12.9.0-1266-arm64-v8a.apk
+APK sha256 (DELIVERED): 00ddd5b07a3ae7d5ec6c6dc6366c8ab8eba0f94e3cdc05aabf44f8a53374e374
 APK size: 60233385 bytes
 version_name: 12.9.0
 version_code: 1266
 canonical filename: umbra-v12.9.0-1266-arm64-v8a.apk
 
-=== ls -la /home/nikit/umbra_deliverables/036 ===
+=== ls -la /home/nikit/umbra_deliverables/037 ===
 total 58832
-drwxr-xr-x  2 nikit nikit     4096 Jul 23 01:53 .
-drwxr-xr-x 38 nikit nikit     4096 Jul 23 01:53 ..
--rw-r--r--  1 nikit nikit 60233385 Jul 23 01:53 umbra-v12.9.0-1266-arm64-v8a.apk
+drwxr-xr-x  2 nikit nikit     4096 Jul 23 02:12 .
+drwxr-xr-x 39 nikit nikit     4096 Jul 23 02:12 ..
+-rw-r--r--  1 nikit nikit 60233385 Jul 23 02:12 umbra-v12.9.0-1266-arm64-v8a.apk

@@ -2,16 +2,16 @@
   "patch_number": 110,
   "patch_name": "110_warp_config_scaffold",
   "phase": "infra_v8.7_evidence_gate_live",
-  "commit": "5df672c8c1b691a320bb94d68389ccf37f996be0",
-  "commit_short": "5df672c",
+  "commit": "9344594185548c2946736c09513a2ea4fe2ca9ca",
+  "commit_short": "9344594",
   "branch": "rebrand/umbra",
-  "ci_run_id": "29956426691",
-  "ci_run_url": "https://github.com/halllonns93721/MyForkTelegram/actions/runs/29956426691",
-  "run_number": "210",
+  "ci_run_id": "29957661629",
+  "ci_run_url": "https://github.com/halllonns93721/MyForkTelegram/actions/runs/29957661629",
+  "run_number": "212",
   "version_code": "1266",
   "version_name": "12.9.0",
   "package": "one.umbra.app",
-  "apk_sha256": "b6c9387bdca530c62160877cfad4b631c9edf899363c6ec9bcf4b8af87a88bf7",
+  "apk_sha256": "00ddd5b07a3ae7d5ec6c6dc6366c8ab8eba0f94e3cdc05aabf44f8a53374e374",
   "apk_filename": "umbra-v12.9.0-1266-arm64-v8a.apk",
   "signing": {
     "scheme_v2": true,
@@ -22,7 +22,7 @@
   "tasks": [
     {
       "id": 1,
-      "desc": "110_warp_config_scaffold: build at commit 5df672c (verCode 1266, versionName 12.9.0)",
+      "desc": "110_warp_config_scaffold: build at commit 9344594 (verCode 1266, versionName 12.9.0)",
       "expected_edits": 1,
       "applied_edits": 1
     },
@@ -34,7 +34,7 @@
     },
     {
       "id": 3,
-      "desc": "apk_sha256=b6c9387bdca530c6... apk_filename=umbra-v12.9.0-1266-arm64-v8a.apk",
+      "desc": "apk_sha256=00ddd5b07a3ae7d5... apk_filename=umbra-v12.9.0-1266-arm64-v8a.apk",
       "expected_edits": 1,
       "applied_edits": 1
     }

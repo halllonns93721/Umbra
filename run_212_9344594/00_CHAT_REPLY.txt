@@ -1,0 +1,10 @@
+# CHAT REPLY (verbatim final message to the user)
+
+Done — 110_warp_config_scaffold (verCode 1266, versionName 12.9.0).
+
+Build: umbra-v12.9.0-1266-arm64-v8a.apk (sha256 00ddd5b07a3ae7d5...). Signed v2, Umbra cert.
+Base pinned FORK_SHA. Forward commit only. clean:true.
+
+Commit: 9344594 (9344594185548c2946736c09513a2ea4fe2ca9ca)
+CI run: #212 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29957661629
+Run number: 212
