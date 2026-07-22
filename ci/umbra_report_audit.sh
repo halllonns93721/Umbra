@@ -10,8 +10,11 @@
 #     verifier in the workflow (build.yml), never by this script.
 # F3: checkF3 — no proof/*.txt (except audit_result.txt) may contain
 #     "NagramX-", "MyForkTelegram-", or a parenthesised-number APK filename.
-# F4: checkF4 — proof/runner_pack_step_log.txt "Resolved APK (THIS run)" path
-#     must be under umbra_deliverables/<NNN>/, never under _work/.
+# F4: checkF4 (v8.8 dual-accept) — proof/runner_pack_step_log.txt "Resolved APK
+#     (THIS run)" must be EITHER (A) under umbra_deliverables/<NNN>/ (never _work/)
+#     — the legacy PC-delivery path — OR (B) a fresh canonical workspace APK: the
+#     basename matches umbra-v<vn>-<vc>-arm64-v8a.apk AND an "APK freshness: FRESH
+#     (mtime>=job start)" line is present (PC archive removed; APK kept via draft release).
 # F6: checkF6 — proof/apply_all_diff.txt must contain a REAL introduction diff
 #     of PATCH_MAX (not headers-only padding).
 # F7: checkF7a — every packed patches/NN_*.py must be referenced by apply_all.sh
@@ -360,14 +363,35 @@ APK_SHA_FN="$(awk '{print $2}' proof/apk_sha256.txt 2>/dev/null || echo '')"
 echo "$APK_SHA_FN" | grep -qE '^umbra-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-arm64-v8a\.apk$' \
   || FAIL "checkF3: apk_sha256.txt filename ($APK_SHA_FN) is not canonical"
 
-# F4: DELIVERY DIR IS THE ONLY APK SOURCE — "Resolved APK (THIS run)" must be under
-# umbra_deliverables/<NNN>/, never under _work/.
+# F4 (v8.8 dual-accept): the "Resolved APK (THIS run)" line must be EITHER
+#   (A) the legacy PC-delivery path under umbra_deliverables/<NNN>/ (never _work/),
+#   OR (B) a fresh canonical workspace APK: basename umbra-v<vn>-<vc>-arm64-v8a.apk
+#          AND a "APK freshness: FRESH (mtime>=job start)" line in the pack log.
+# Branch B exists because the v8.8 build-time cut removed the PC archive; the APK now
+# stays in the workspace ($GITHUB_WORKSPACE, under _work/) and is retained via the
+# GitHub draft release. Freshness (mtime>=job start) replaces the persistence tooth.
 RESOLVED_LINE="$(grep -E '^Resolved APK \(THIS run\):' proof/runner_pack_step_log.txt 2>/dev/null | head -1 || true)"
 [ -n "$RESOLVED_LINE" ] || FAIL "checkF4: 'Resolved APK (THIS run)' line not found in runner_pack_step_log.txt"
-echo "$RESOLVED_LINE" | grep -q '_work/' \
-  && FAIL "checkF4: Resolved APK path is under _work/ (must be under umbra_deliverables/<NNN>/)"
-echo "$RESOLVED_LINE" | grep -qE 'umbra_deliverables/[0-9]+/' \
-  || FAIL "checkF4: Resolved APK path is not under umbra_deliverables/<NNN>/"
+F4_OK=0
+# --- branch A: legacy PC-delivery path ---
+if echo "$RESOLVED_LINE" | grep -qE 'umbra_deliverables/[0-9]+/' && ! echo "$RESOLVED_LINE" | grep -q '_work/'; then
+    F4_OK=1
+fi
+# --- branch B: workspace APK + freshness tooth (PC archive removed) ---
+if [ "$F4_OK" -eq 0 ]; then
+    RESOLVED_BASENAME="$(printf '%s\n' "$RESOLVED_LINE" | sed -E 's#.*/##; s/[[:space:]]*$//')"
+    if echo "$RESOLVED_BASENAME" | grep -qE '^umbra-v[0-9]+\.[0-9]+\.[0-9]+-[0-9]+-arm64-v8a\.apk$'; then
+        FRESH_LINE="$(grep -E '^APK freshness:' proof/runner_pack_step_log.txt 2>/dev/null | head -1 || true)"
+        if [ -n "$FRESH_LINE" ] && echo "$FRESH_LINE" | grep -q 'FRESH'; then
+            F4_MTIME="$(printf '%s\n' "$FRESH_LINE" | sed -E 's/.*mtime ([0-9]+).*/\1/')"
+            F4_JOBSTART="$(printf '%s\n' "$FRESH_LINE" | sed -E 's/.*job_start ([0-9]+).*/\1/')"
+            if echo "$F4_MTIME" | grep -qE '^[0-9]+$' && echo "$F4_JOBSTART" | grep -qE '^[0-9]+$' && [ "$F4_MTIME" -ge "$F4_JOBSTART" ]; then
+                F4_OK=1
+            fi
+        fi
+    fi
+fi
+[ "$F4_OK" -eq 1 ] || FAIL "checkF4: Resolved APK is neither a legacy umbra_deliverables/<NNN>/ path nor a fresh canonical workspace APK (freshness FRESH, mtime>=job start)"
 
 # F7a: NO ORPHAN PATCHES — every packed patches/NN_*.py must be referenced by apply_all.sh.
 if [ -f patches/apply_all.sh ]; then
