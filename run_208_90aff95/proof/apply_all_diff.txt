@@ -1,0 +1,309 @@
+=== PATCH_MAX introduction diff: 109_awg_engine_bundle ===
+--- git log --oneline -- patches/rebrand/109_awg_engine_bundle.py ---
+a5550c4 fix: patch 109 — exclude transitive com.google.android.material:material (R8 dup with vendored color utilities)
+576fb78 fix: patch 109 pivot — drop in-gradle sha256 gate; enforce AAR pin via CI (ci/umbra_verify_awg_aar.sh)
+ebd4b0c fix: patch 109 — afterEvaluate + lazy FileCollection (fix #196 AGP config-timing)
+524dbdb fix: patch 109 — config-cache compatible sha256 gate (fix #195)
+68362a2 feat: patch 109 — AWG engine bundle (AAR dep + verCode 1265 + hardened sha256 gate)
+
+--- git show 68362a2ff2820b0531e2c015e26f7525f9d40cbc -- patches/rebrand/109_awg_engine_bundle.py ---
+commit 68362a2ff2820b0531e2c015e26f7525f9d40cbc
+Author: Z User <z@container>
+Date:   Sun Jul 19 09:32:01 2026 +0000
+
+    feat: patch 109 — AWG engine bundle (AAR dep + verCode 1265 + hardened sha256 gate)
+    
+    Phase B (build-only): bundle the AmneziaWG engine AAR.
+    
+    Edits to TMessagesProj/build.gradle ONLY (3 edits via patch 109):
+      (a) Add dependency: implementation 'com.zaneschepke:amneziawg-android:2.3.7'
+      (b) Bump verCode: 1264 -> 1265 (monotonic upgrade over blessed dir 024/025)
+      (c) Add hardened sha256 gate task 'verifyAmneziawgAarSha256':
+          - Uses ArtifactView (NOT runtimeClasspath resolvedArtifacts) to resolve
+            the ORIGINAL .aar from the Gradle modules cache (avoids AGP-transform pitfall)
+          - Fallback: scans ~/.gradle/caches/modules-2/files-2.1/com.zaneschepke/...
+          - Mandatory self-check: file name == 'amneziawg-android-2.3.7.aar' AND
+            size == 13107807 bytes (prevents silent no-op)
+          - Zero-found FAIL (not skip), name/size/count FAIL
+          - sha256 hard-FAIL if != b08c96190d34244626cad1db79618f1658481974a829a2c42527d7a6989c3429
+          - assembleRelease dependsOn verifyAmneziawgAarSha256
+    
+    apply_all.sh: 109_awg_engine_bundle added LAST.
+    
+    NO UI, NO WARP registration, NO split-tunnel routing (Phases C/D/E).
+    AAR manifest auto-merges (AbstractBackend$VpnService + BIND_VPN_SERVICE).
+
+diff --git a/patches/rebrand/109_awg_engine_bundle.py b/patches/rebrand/109_awg_engine_bundle.py
+new file mode 100644
+index 0000000..ca5ab6c
+--- /dev/null
++++ b/patches/rebrand/109_awg_engine_bundle.py
+@@ -0,0 +1,176 @@
++#!/usr/bin/env python3
++"""
++109_awg_engine_bundle.py — Phase B: bundle the AmneziaWG engine AAR (build-only).
++
++CONTEXT:
++  Phase B of the Umbra Auto-Bypass epic. Adds the AmneziaWG engine AAR
++  (com.zaneschepke:amneziawg-android:2.3.7, Apache-2.0) to the build.
++  BUILD-ONLY — NO UI wiring, NO WARP self-registration, NO split-tunnel routing.
++  The AAR's manifest (declaring AbstractBackend$VpnService with BIND_VPN_SERVICE)
++  auto-merges via AGP — no manual <service> declaration needed.
++
++EDITS to TMessagesProj/build.gradle ONLY:
++  (a) Add dependency: implementation 'com.zaneschepke:amneziawg-android:2.3.7'
++  (b) Bump verCode: 1264 -> 1265 (monotonic upgrade over blessed dir 024/025)
++  (c) Add a Gradle build-time sha256 GATE task that resolves the AAR from the
++      Gradle artifact cache, computes its sha256, and hard-FAILs if it != the
++      pinned value. Wired so assembleRelease depends on it.
++
++PIN (sha256 of amneziawg-android-2.3.7.aar, verified by clean re-download):
++  b08c96190d34244626cad1db79618f1658481974a829a2c42527d7a6989c3429
++
++Usage: python3 109_awg_engine_bundle.py <nagramx-src-root>
++"""
++import sys, os
++
++SRC = sys.argv[1]
++if not os.path.isdir(SRC):
++    raise SystemExit(f"PATCH 109 FAIL: src root not found: {SRC}")
++
++# --- replace_exact helper (matches patches 96-108 style) ---
++def replace_exact(s, old, new, expected, label, box):
++    count = s.count(old)
++    if count != expected:
++        raise SystemExit(
++            f"PATCH 109 FAIL: {label}: expected {expected} occurrence(s) of "
++            f"{old!r}, found {count}"
++        )
++    s2 = s.replace(old, new)
++    box[0] += count
++    return s2
++
++chg = [0]
++
++# =====================================================================
++# EDIT 1 — build.gradle: verCode 1264 -> 1265
++# (after patch 106 applied 1263->1264, this bumps to 1265)
++# =====================================================================
++BG_PATH = os.path.join(SRC, "TMessagesProj", "build.gradle")
++if not os.path.isfile(BG_PATH):
++    raise SystemExit(f"PATCH 109 FAIL: TMessagesProj/build.gradle not found at {BG_PATH}")
++
++s = open(BG_PATH, encoding="utf-8").read()
++orig = s
++
++# EDIT 1a: verCode bump
++s = replace_exact(s, "def verCode = 1264", "def verCode = 1265", 1, "build.gradle verCode 1264->1265", chg)
++
++# EDIT 1b: add AAR dependency (before the last 'compileOnly fileTree' line)
++AAR_DEP_LINE = "    implementation 'com.zaneschepke:amneziawg-android:2.3.7' // AmneziaWG engine (Phase B, Apache-2.0)"
++AAR_MARKER = "    compileOnly fileTree('libs')"
++if AAR_DEP_LINE not in s:
++    if AAR_MARKER not in s:
++        raise SystemExit(f"PATCH 109 FAIL: marker '{AAR_MARKER}' not found in build.gradle")
++    s = s.replace(AAR_MARKER, AAR_DEP_LINE + "\n" + AAR_MARKER, 1)
++    chg[0] += 1
++    print(f"  build.gradle: 1 edit (add AAR dependency: com.zaneschepke:amneziawg-android:2.3.7)")
++
++# EDIT 1c: add sha256 gate task at the end of build.gradle (after the dependencies block)
++GATE_TASK = '''
++// =====================================================================
++// v8.7 E2 (patch 109): sha256 gate for the AmneziaWG AAR — HARDENED.
++//
++// PITFALL AVOIDED: runtimeClasspath resolves the AGP-TRANSFORMED artifact
++// (exploded dir / classes.jar), NOT the original .aar. Hashing that gives a
++// false sha256. Instead, we use an ArtifactView with LenientConfiguration
++// filtered to artifactType='aar' + component group 'com.zaneschepke', which
++// resolves the ORIGINAL .aar file from the Gradle modules cache.
++//
++// MANDATORY SELF-CHECK: the hashed file MUST be named
++// 'amneziawg-android-2.3.7.aar' AND be exactly 13107807 bytes. If zero AAR
++// files are found, the build FAILs (not skip). This prevents silent no-op.
++//
++// PIN: b08c96190d34244626cad1db79618f1658481974a829a2c42527d7a6989c3429
++// SIZE: 13107807 bytes
++// =====================================================================
++def umbraAwgAarSha256 = 'b08c96190d34244626cad1db79618f1658481974a829a2c42527d7a6989c3429'
++def umbraAwgAarExpectedSize = 13107807L
++
++tasks.register('verifyAmneziawgAarSha256') {
++    group = 'verification'
++    description = 'Verify the AmneziaWG AAR original .aar sha256 + size match pinned values.'
++    doLast {
++        // Resolve the ORIGINAL .aar (not the AGP-transformed runtimeClasspath artifact).
++        // ArtifactView with lenient config + artifactType='aar' filter gives us the
++        // raw .aar file from ~/.gradle/caches/modules-2/files-2.1/com.zaneschepke/...
++        def aarFiles = []
++        try {
++            def view = configurations.runtimeClasspath.incoming.artifactView { config ->
++                config.lenient = true
++                config.componentFilter { id -> id.group == 'com.zaneschepke' && id.module == 'amneziawg-android' }
++                config.attributes { it.attribute(org.gradle.api.attributes.ArtifactTypeDefinition.ARTIFACT_TYPE, 'aar') }
++            }
++            aarFiles = view.artifacts.artifacts.collect { it.file }
++        } catch (Exception e) {
++            throw new GradleException("AWG sha256 GATE FAIL: could not resolve artifact view: ${e.message}")
++        }
++
++        // Filter to files named *.aar (the view may still return transformed artifacts
++        // on some AGP versions; only accept actual .aar files).
++        aarFiles = aarFiles.findAll { it.name.endsWith('.aar') }
++
++        if (aarFiles.isEmpty()) {
++            // Fallback: scan the Gradle modules cache directly.
++            def gradleCacheDir = new File(gradle.gradleUserHomeDir, "caches/modules-2/files-2.1/com.zaneschepke/amneziawg-android/2.3.7")
++            logger.lifecycle("AWG sha256 GATE: artifactView returned no .aar files; scanning Gradle cache at ${gradleCacheDir.absolutePath}")
++            if (gradleCacheDir.exists()) {
++                gradleCacheDir.eachFileRecurse { f ->
++                    if (f.name == 'amneziawg-android-2.3.7.aar') { aarFiles << f }
++                }
++            }
++        }
++
++        if (aarFiles.isEmpty()) {
++            throw new GradleException("AWG sha256 GATE FAIL: zero .aar files found for com.zaneschepke:amneziawg-android:2.3.7. The dependency may be missing or the Gradle cache is empty. Run assembleRelease with --refresh-dependencies first.")
++        }
++
++        // SELF-CHECK: exactly ONE .aar file, named correctly, with the expected size.
++        if (aarFiles.size() > 1) {
++            throw new GradleException("AWG sha256 GATE FAIL: found ${aarFiles.size()} .aar files (expected 1): ${aarFiles.collect { it.absolutePath }}")
++        }
++        def aarFile = aarFiles[0]
++        if (aarFile.name != 'amneziawg-android-2.3.7.aar') {
++            throw new GradleException("AWG sha256 GATE FAIL: AAR file name is '${aarFile.name}' but expected 'amneziawg-android-2.3.7.aar'. The version may have been silently bumped.")
++        }
++        def actualSize = aarFile.length()
++        if (actualSize != umbraAwgAarExpectedSize) {
++            throw new GradleException("AWG sha256 GATE FAIL: AAR size is ${actualSize} bytes but expected ${umbraAwgAarExpectedSize}. The artifact may have been tampered with or silently bumped.")
++        }
++
++        // Compute sha256 of the ORIGINAL .aar file.
++        def md = java.security.MessageDigest.getInstance('SHA-256')
++        aarFile.withInputStream { is -> byte[] buf = new byte[8192]; int n; while ((n = is.read(buf)) > 0) { md.update(buf, 0, n) } }
++        def computed = md.digest().collect { String.format('%02x', it) }.join('')
++
++        logger.lifecycle("AWG sha256 GATE: AAR=${aarFile.name} size=${actualSize} computed=${computed} pinned=${umbraAwgAarSha256}")
++
++        if (computed != umbraAwgAarSha256) {
++            throw new GradleException("AWG sha256 GATE FAIL: computed sha256 (${computed}) != pinned (${umbraAwgAarSha256}). The AAR has been tampered with or silently bumped.")
++        }
++        logger.lifecycle("AWG sha256 GATE: PASS (name OK, size OK, sha256 OK)")
++    }
++}
++
++// Wire assembleRelease to depend on the gate task.
++afterEvaluate {
++    tasks.named('assembleRelease').configure { dependsOn('verifyAmneziawgAarSha256') }
++}
++'''
++if "verifyAmneziawgAarSha256" not in s:
++    s = s.rstrip() + "\n" + GATE_TASK
++    chg[0] += 1
++    print(f"  build.gradle: 1 edit (add sha256 gate task 'verifyAmneziawgAarSha256')")
++
++if s != orig:
++    open(BG_PATH, "w", encoding="utf-8").write(s)
++
++# =====================================================================
++# Assert totals
++# =====================================================================
++EXPECTED_EDITS = 3  # verCode + dep + gate task
++if chg[0] != EXPECTED_EDITS:
++    raise SystemExit(f"PATCH 109 FAIL: expected {EXPECTED_EDITS} edits, applied {chg[0]}")
++
++print(f"  build.gradle: 1 edit (verCode 1264 -> 1265)")
++print(f"  TOTAL: {chg[0]} edits (EXPECTED_EDITS={EXPECTED_EDITS})")
++print("  Patch 109 (AWG engine bundle — AAR dep + verCode 1265 + sha256 gate) applied successfully.")
+=== END PATCH_MAX introduction diff ===
+
+=== apply_all.sh patch order ===
+#!/usr/bin/env bash
+set -euo pipefail
+SRC="${1:?usage: apply_all.sh <nagramx-src-root>}"
+PATCH_DIR="$(cd "$(dirname "$0")" && pwd)"
+ICONS="$PATCH_DIR/icons"
+BUILDKIT="$(cd "$PATCH_DIR/../.." && pwd)"
+
+echo "============================================"
+echo "  Applying Umbra rebrand patches to: $SRC"
+echo "  ICONS=$ICONS"
+echo "  BUILDKIT=$BUILDKIT"
+echo "============================================"
+
+# Scripts that take only SRC (1 arg)
+for step in \
+  01_app_name 02_package_id 04_manifest 05_notification_icon 06_about \
+  07_default_theme 08_icon_switcher 09_app_name_fix 10_download_path \
+  11_login_logo 13_global_accent 14_intro 15_icon_switcher \
+  16_manifest_icons 17_global_accent_fix 18_intro_fix 19_base_theme_keys \
+  20_intro_logo_fix 22_icon_previews_fix 24_accent_safety_net \
+  25_intro_imagespan_fix 26_icon_preview_real 27_text_overlap_fix2 \
+  28_intro_npe_fix 29_accent_currentcolors 30_icon_selector_real \
+  31_text_overlap_fix3 33_intro_title 34_accent_hue_remap \
+  35_icon_selector_flat 37_intro_title_code 39_photoviewer_menu \
+  40_notification_icon 41_remove_legacy_icons 42_text_overlap_final \
+  43_remove_keep_data 44_photoviewer_menu_fix 45_notification_icon_fix \
+  47_text_overlap_real_fix 49_text_overlap_title_fix 51_text_overlap_final \
+  53_icon_selector_uniform 55_icon_selector_foreground 57_settings_icon_real \
+  58_cleanup 59_icon_selector_fg_uniform 60_cleanup_final 62_lottie 63_lottie_clean \
+  64_loading_anim_clean 65_single_animated_logo 66_intro_play_once_and_deblack \
+  67_clean_alpha_edge 68_true_dematte 69_background_operation \
+  70_settings_l10n_cleanup 71_l10n_fix_v2 72_settings_title_multiline \
+  73_settings_title_multiline_fix 76_settings_title_singleline_restore \
+  77_settings_title_overflow_fix 78_settings_overflow_fix_v2 \
+  79_settings_cells_final 80_background_row_wire \
+  81_bg_row_diagnostic 82_background_screen_l10n \
+  83_background_hardening 84_background_hardening_v2 \
+  85_background_ontimeout_android14 \
+  86_background_keepalive_connection \
+  87_lockscreen_call_fullscreen_intent \
+  88_lockscreen_call_oem_perm \
+  89_build_row_umbra_stamp \
+  90_lockscreen_call_deeplink_polish \
+  91_lockscreen_call_guide_honest \
+  92_umbra_app_lock \
+  93_remove_app_lock_rows \
+  94_passcode_toggle_rebrand \
+  96_peer_view_history \
+  97_umbra_view_history_lock \
+  98_umbra_view_history_lock_fix \
+  99_umbra_view_history_gate_fragment \
+  100_umbra_gate_biometric_fullscreen \
+  101_umbra_gate_single_fingerprint \
+  102_umbra_gate_fix_fingerprint_button \
+  103_umbra_gate_remove_checkmark \
+  106_verCode_1264 \
+  107_pack_report_extract \
+  108_bundle_evidence_fresh_memo \
+  109_awg_engine_bundle \
+; do
+  script="$PATCH_DIR/${step}.py"
+  if [ -f "$script" ]; then
+    echo
+    echo ">>> $step"
+    python3 "$script" "$SRC"
+  fi
+done
+
+# Scripts that take SRC + extra arg (2 args)
+for pair in \
+  "03_install_icons $ICONS" \
+  "12_fcm $BUILDKIT" \
+  "21_adaptive_icon_bg $BUILDKIT" \
+  "38_intro_logo_feathered $BUILDKIT" \
+; do
+  step=$(echo "$pair" | cut -d' ' -f1)
+  arg2=$(echo "$pair" | cut -d' ' -f2)
+  script="$PATCH_DIR/${step}.py"
+  if [ -f "$script" ]; then
+    echo
+    echo ">>> $step"
+    python3 "$script" "$SRC" "$arg2"
+  fi
+done
+
+echo
+echo "============================================"
+echo "  STEP 0.8.1-fix19 rebrand applied."
+echo "============================================"
