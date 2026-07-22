@@ -1,6 +1,6 @@
 === APK (DELIVERED) ===
--rw-r--r-- 1 nikit nikit 58M Jul 23 01:28 /home/nikit/umbra_deliverables/035/umbra-v12.9.0-1266-arm64-v8a.apk
-sha256: 8f7dc43e42f3bdf3d086602f4159546fe83d74cdccbe29c0767a2e6c7b206617
+-rw-r--r-- 1 nikit nikit 58M Jul 23 01:53 /home/nikit/umbra_deliverables/036/umbra-v12.9.0-1266-arm64-v8a.apk
+sha256: b6c9387bdca530c62160877cfad4b631c9edf899363c6ec9bcf4b8af87a88bf7
 
 === apksigner verify --verbose --print-certs ===
 Verifies

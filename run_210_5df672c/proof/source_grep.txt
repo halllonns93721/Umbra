@@ -1,0 +1,46 @@
+=== PATCH_MAX: 110_warp_config_scaffold ===
+
+=== source grep — PATCH_MAX labels (from the patch file) ===
+def replace_exact(s, old, new, expected, label, box):
+
+=== regression grep — DANGLING-ref detection (H4/D1) ===
+--- removed-symbols check (MUST be EMPTY: these symbols were removed by patch 93) ---
+(EMPTY — correct)
+
+--- brand leftover check (MUST be EMPTY: rebranded by patch 94) ---
+(EMPTY — correct)
+
+=== INFORMATIONAL: legitimately-defined-and-used Umbra symbols (NOT a regression) ===
+--- openUmbraLockScreenCallPerm (defined + used = fine; shown for transparency) ---
+extera-src/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java:145:            openUmbraLockScreenCallPerm();
+extera-src/TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java:168:    private void openUmbraLockScreenCallPerm() {
+
+=== manifest grep ===
+30:    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+41:    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
+57:    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+66:    <uses-permission android:name="android.permission.USE_FULL_SCREEN_INTENT"/>
+69:    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+99:    <queries>
+108:        <package android:name="com.transsion.phonemaster"/>
+109:        <package android:name="com.transsion.phonemanager"/>
+110:        <package android:name="com.transsion.autostartmanager"/>
+397:            android:foregroundServiceType="dataSync"
+409:            android:foregroundServiceType="dataSync"
+424:            android:foregroundServiceType="dataSync"
+430:            android:foregroundServiceType="mediaPlayback"
+436:            android:foregroundServiceType="dataSync"
+441:            android:foregroundServiceType="dataSync"
+447:            android:foregroundServiceType="dataSync"
+453:            android:foregroundServiceType="dataSync"
+459:            android:foregroundServiceType="dataSync"
+465:            android:foregroundServiceType="location|dataSync"
+471:            android:foregroundServiceType="camera|microphone|mediaPlayback|mediaProjection"
+477:            android:foregroundServiceType="mediaPlayback"
+482:            android:foregroundServiceType="mediaPlayback"
+492:            android:foregroundServiceType="dataSync"
+588:            android:foregroundServiceType="dataSync"
+604:            android:foregroundServiceType="dataSync"
+621:            android:foregroundServiceType="dataSync"
+676:            android:foregroundServiceType="connectedDevice">
+780:            android:name="org.telegram.umbra.UmbraBootReceiver"

@@ -2,9 +2,9 @@
 
 Done — 110_warp_config_scaffold (verCode 1266, versionName 12.9.0).
 
-Build: umbra-v12.9.0-1266-arm64-v8a.apk (sha256 8f7dc43e42f3bdf3...). Signed v2, Umbra cert.
+Build: umbra-v12.9.0-1266-arm64-v8a.apk (sha256 b6c9387bdca530c6...). Signed v2, Umbra cert.
 Base pinned FORK_SHA. Forward commit only. clean:true.
 
-Commit: cb140bc (cb140bc7f0ebce78a50ab38698ebdee70fb0abd7)
-CI run: #209 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29954802845
-Run number: 209
+Commit: 5df672c (5df672c8c1b691a320bb94d68389ccf37f996be0)
+CI run: #210 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29956426691
+Run number: 210

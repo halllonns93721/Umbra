@@ -1,0 +1,21 @@
+# REPORT — Umbra 110_warp_config_scaffold (verCode 1266, versionName 12.9.0)
+
+## Build
+- Patch: 110_warp_config_scaffold (number 110)
+- verCode: 1266
+- versionName: 12.9.0
+- package: one.umbra.app
+- apk_filename: umbra-v12.9.0-1266-arm64-v8a.apk
+- apk_sha256: b6c9387bdca530c62160877cfad4b631c9edf899363c6ec9bcf4b8af87a88bf7
+- signing: v2, RSA-4096, cert sha256 49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb
+- base: risin42/NagramX @ pinned FORK_SHA (frozen APP_VERSION_NAME)
+- phase: infra_v8.7_evidence_gate_live
+
+## Tasks
+- [1] 110_warp_config_scaffold: build at commit 5df672c (verCode 1266, versionName 12.9.0)
+- [2] phase=infra_v8.7_evidence_gate_live: compile-gate + evidence-gate + Pack + §7-increment wiring for this run
+- [3] apk_sha256=b6c9387bdca530c6... apk_filename=umbra-v12.9.0-1266-arm64-v8a.apk
+
+Commit: 5df672c (5df672c8c1b691a320bb94d68389ccf37f996be0)
+CI run: #210 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29956426691
+Forward commit only (D3). No git tags. PAT never inlined. clean:true.
