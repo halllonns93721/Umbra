@@ -1,17 +1,27 @@
 #!/usr/bin/env bash
-# ci/umbra_pack_report.sh — v8.7 patch 107: Pack step logic extracted from build.yml.
+# ci/umbra_pack_report.sh — v8.8 (patch: remove PC report archive to cut build time).
 #
 # WHY THIS EXISTS: the Pack step's `run:` block in build.yml exceeded GitHub's
-# 21000-char expression limit (RAW with YAML indentation = 24683 chars). GitHub
-# counts the ENTIRE run: block scalar (including the 10-space-per-line indent)
-# as a single expression. Extracting the bulk into this script shrinks the
+# 21000-char expression limit. Extracting the bulk into this script shrinks the
 # Pack step's run: block to a thin call, well under the limit.
 #
 # WHAT THIS DOES: all the proof-generation + audit + bundle-assembly that was
-# inline in the Pack step. Semantics are IDENTICAL to the pre-extraction version.
+# inline in the Pack step.
+#
+# v8.8 CHANGE (build-time cut, per owner request): the PC report archive is REMOVED.
+#   - The canonical APK is NOT copied to umbra_deliverables/<NNN>/ anymore; it stays
+#     in the workspace ($GITHUB_WORKSPACE, under _work/) and is retained for the agent
+#     via the "Publish APK to DRAFT release" step in build.yml.
+#   - No report zip, no report_manifest.sha256, no umbra-fetch.bat, no INDEX.txt, and
+#     no reports-branch push. The proof bundle stays in build_reports/ in the workspace
+#     (agent-readable via the Local Gateway); nothing is staged for PC pickup.
+#   - umbra_deliverables/ now holds ONLY tip_commit.txt + red_counter_*.txt (F5 state).
+#   - The FATAL semantic audit, --verify meta-check, and 36-fixture selftest are UNCHANGED.
+#   - checkF4 (audit, v8.8 dual-accept) is satisfied via branch B: canonical APK basename
+#     + an "APK freshness: FRESH (mtime>=job start)" line emitted below.
 #
 # Inputs (env vars, set by the thin Pack step in build.yml):
-#   UMBRA_DELIVERABLES_DIR  — runner deliverables root (/home/nikit/umbra_deliverables)
+#   UMBRA_DELIVERABLES_DIR  — runner state dir (/home/nikit/umbra_deliverables) — F5 state only
 #   SHORT                   — buildkit commit short SHA
 #   COMMIT_FULL             — buildkit commit full SHA
 #   CANONICAL_APK           — canonical APK filename (umbra-v<vn>-<vc>-arm64-v8a.apk)
@@ -37,10 +47,10 @@ set -euo pipefail
 : "${VN:?VN required}"
 : "${VC:?VC required}"
 
-echo "=== Pack Umbra report (v8.4): runner identity ==="
+echo "=== Pack Umbra report (v8.8): runner identity ==="
 echo "whoami: $(whoami)"
 echo "HOME: $HOME"
-echo "UMBRA_DELIVERABLES_DIR: $UMBRA_DELIVERABLES_DIR"
+echo "UMBRA_DELIVERABLES_DIR (F5 state only): $UMBRA_DELIVERABLES_DIR"
 mkdir -p "$UMBRA_DELIVERABLES_DIR"
 
 # v8.7 patch 108: cd to buildkit root so patches/ + .github/ + ci/ resolve.
@@ -50,7 +60,6 @@ echo "cwd: $(pwd)"
 
 # v8.7 E2 (patch 109 pivot): AAR sha256 CI gate — runs BEFORE any packing.
 # Hard-FAILs the job if the amneziawg-android AAR sha256/size/name != pinned values.
-# This replaces the in-build.gradle Gradle gate task (which hit config-cache + AGP-timing issues).
 bash "$(dirname "$0")/umbra_verify_awg_aar.sh"
 
 # --- compute PATCH_MAX (highest patches/NN_*.py) — NUMERIC sort ---
@@ -84,15 +93,16 @@ APK_MTIME="$(stat -c%Y "$SRC_APK")"
   || { echo "ERROR: STALE APK — mtime ($APK_MTIME) predates job start ($JOB_START_EPOCH). Aborting."; exit 1; }
 echo "ASSERT OK: APK mtime ($APK_MTIME) >= job start ($JOB_START_EPOCH)."
 
-# --- F4: assign <NNN> + create the per-run delivery subdir ---
-LAST_NNN="$(find "$UMBRA_DELIVERABLES_DIR" -maxdepth 1 -mindepth 1 -type d -name '[0-9][0-9][0-9]' 2>/dev/null \
-            | sed -E 's#.*/([0-9]{3})$#\1#' | sort -n | tail -1 || true)"
-if [ -z "$LAST_NNN" ]; then NNN="001"; else NNN="$(printf '%03d' $((10#$LAST_NNN + 1)))"; fi
-DELIVERY_DIR="$UMBRA_DELIVERABLES_DIR/$NNN"
-mkdir -p "$DELIVERY_DIR"
-echo "F4: delivery subdir = $DELIVERY_DIR (NNN=$NNN)"
+# --- v8.8: NO PC ARCHIVE. Resolve the DELIVERED APK to the workspace copy (no <NNN>/ copy). ---
+# The APK is retained for the agent via the "Publish APK to DRAFT release" step in build.yml.
+DELIVERED_APK="$GITHUB_WORKSPACE/$CANONICAL_APK"
+[ -f "$DELIVERED_APK" ] || DELIVERED_APK="$SRC_APK"
+[ -f "$DELIVERED_APK" ] || { echo "ERROR: delivered APK not found at $DELIVERED_APK"; exit 1; }
+DELIVERED_SHA="$(sha256sum "$DELIVERED_APK" | awk '{print $1}')"
+DELIVERED_SIZE="$(stat -c%s "$DELIVERED_APK")"
+echo "v8.8: APK retained in workspace (no PC copy) = $DELIVERED_APK  sha256=$DELIVERED_SHA  size=$DELIVERED_SIZE"
 
-# --- F5: forbid rewritten history ---
+# --- F5: forbid rewritten history (tip_commit chain; v8.8 tip is at depth-1) ---
 PREV_TIP_FILE="$(find "$UMBRA_DELIVERABLES_DIR" -maxdepth 2 -name tip_commit.txt 2>/dev/null | sort | tail -1 || true)"
 if [ -n "$PREV_TIP_FILE" ]; then
   PREV_TIP="$(cat "$PREV_TIP_FILE" 2>/dev/null | tr -dc '0-9a-f' || true)"
@@ -107,24 +117,11 @@ else
   echo "F5: no previous tip_commit.txt — first delivered run (amend check skipped)."
 fi
 
-# --- F4: deliver the canonical APK to <NNN>/ (atomic), then resolve + hash ---
-cp -f "$SRC_APK" "$DELIVERY_DIR/${CANONICAL_APK}.tmp"
-mv -f "$DELIVERY_DIR/${CANONICAL_APK}.tmp" "$DELIVERY_DIR/$CANONICAL_APK"
-DELIVERED_APK="$DELIVERY_DIR/$CANONICAL_APK"
-[ -f "$DELIVERED_APK" ] || { echo "ERROR: delivered APK not found at $DELIVERED_APK"; exit 1; }
-case "$DELIVERED_APK" in *_work/*) echo "ERROR: F4 — delivered APK is under _work/"; exit 1 ;; esac
-DELIVERED_SHA="$(sha256sum "$DELIVERED_APK" | awk '{print $1}')"
-DELIVERED_SIZE="$(stat -c%s "$DELIVERED_APK")"
-echo "F4: delivered APK = $DELIVERED_APK  sha256=$DELIVERED_SHA  size=$DELIVERED_SIZE"
-
 # --- BUNDLE_DIR + copy narrative from committed incoming/ ---
 STAMP="$(date -u +%Y%m%d_%H%M%S)"
 BUNDLE_DIR="build_reports/umbra_p${PATCH_NUM}_${SHORT}_${STAMP}"
 mkdir -p "$BUNDLE_DIR"/{patches,proof}
 # v8.7 patch 108: copy evidence files from their ABSOLUTE generation path.
-# The generate-evidence + evidence-gate steps (working-directory: extera-src) write
-# to extera-src/proof/evidence_table.md + extera-src/proof/evidence_gate_proof.txt.
-# This script cd'd to $GITHUB_WORKSPACE, so prefix extera-src/.
 # HARD-FAIL if either is missing or empty (no || true masking — patch 108 fix).
 EVIDENCE_TABLE_SRC="extera-src/proof/evidence_table.md"
 EVIDENCE_GATE_PROOF_SRC="extera-src/proof/evidence_gate_proof.txt"
@@ -138,7 +135,6 @@ if [ ! -s "$EVIDENCE_GATE_PROOF_SRC" ]; then
 fi
 cp -f "$EVIDENCE_TABLE_SRC" "$BUNDLE_DIR/proof/evidence_table.md"
 cp -f "$EVIDENCE_GATE_PROOF_SRC" "$BUNDLE_DIR/proof/evidence_gate_proof.txt"
-# Post-copy hard-verify: the files MUST be in the bundle proof/ + non-empty.
 [ -s "$BUNDLE_DIR/proof/evidence_table.md" ] || { echo "::error::F1: evidence_table.md not copied into bundle proof/ (missing/empty)"; exit 1; }
 [ -s "$BUNDLE_DIR/proof/evidence_gate_proof.txt" ] || { echo "::error::F1: evidence_gate_proof.txt not copied into bundle proof/ (missing/empty)"; exit 1; }
 echo "patch 108: evidence files copied to bundle proof/ (evidence_table.md=$(wc -c < "$BUNDLE_DIR/proof/evidence_table.md") bytes, evidence_gate_proof.txt=$(wc -c < "$BUNDLE_DIR/proof/evidence_gate_proof.txt") bytes)"
@@ -274,25 +270,25 @@ if [ ! -s "$BUNDLE_DIR/proof/apply_all_diff.txt" ]; then
   echo "ERROR: apply_all_diff.txt is empty"; exit 1
 fi
 
-# --- runner_pack_step_log.txt (F4: Resolved APK points at the DELIVERED file) ---
+# --- runner_pack_step_log.txt (F4 branch B: Resolved APK = workspace copy + freshness) ---
 {
-  echo "=== Pack step runner log (v8.6.1) ==="
+  echo "=== Pack step runner log (v8.8) ==="
   echo "whoami: $(whoami)"
   echo "HOME: $HOME"
-  echo "UMBRA_DELIVERABLES_DIR: $UMBRA_DELIVERABLES_DIR"
+  echo "UMBRA_DELIVERABLES_DIR (F5 state only): $UMBRA_DELIVERABLES_DIR"
   echo "PATCH_MAX: $PATCH_MAX"
   echo "Commit (buildkit): $SHORT ($COMMIT_FULL)"
   echo "Run number: ${GITHUB_RUN_NUMBER:-?}"
   echo "Job start epoch (real): $JOB_START_EPOCH"
   echo "Resolved APK (THIS run): $DELIVERED_APK"
+  echo "APK mtime (epoch): $APK_MTIME"
+  echo "APK freshness: FRESH (mtime $APK_MTIME >= job_start $JOB_START_EPOCH)"
+  echo "APK retention: GitHub draft release (no local PC copy)"
   echo "APK sha256 (DELIVERED): $DELIVERED_SHA"
   echo "APK size: $DELIVERED_SIZE bytes"
   echo "version_name: $VN"
   echo "version_code: $VC"
   echo "canonical filename: $CANONICAL_APK"
-  echo
-  echo "=== ls -la $DELIVERY_DIR ==="
-  ls -la "$DELIVERY_DIR" 2>/dev/null
 } > "$BUNDLE_DIR/proof/runner_pack_step_log.txt" 2>&1
 
 # --- H5/D2: ci_gate_proof.txt — extract REAL step conditions ---
@@ -323,10 +319,10 @@ cp -f patches/rebrand/apply_all.sh "$BUNDLE_DIR/patches/" 2>/dev/null || true
 
 # --- enrich 01_summary.json + narrative with REAL values (F7: CI run = run_number) ---
 set -e
-RUN_URL="https://github.com/halllonns93721/MyForkTelegram/actions/runs/${GITHUB_RUN_ID:-}"
+RUN_URL="{{https://github.com/halllonns93721/MyForkTelegram/actions/runs/${GITHUB_RUN_ID:-}}}"
 RUN_NUMBER="${GITHUB_RUN_NUMBER:-?}"
 if [ -f "$BUNDLE_DIR/01_summary.json" ]; then
-  PHASE="infra_v8.7_evidence_gate_live"
+  PHASE="infra_v8.8_no_pc_archive"
   python3 $GITHUB_WORKSPACE/ci/umbra_report/enrich_summary.py \
     "$BUNDLE_DIR" \
     "$COMMIT_FULL" "$SHORT" \
@@ -377,55 +373,14 @@ if [ "$ST_RC" -ne 0 ]; then
 fi
 echo "F1/F2: audit OK + meta-check OK + self-test OK."
 
-# --- On REPORT_AUDIT_OK: pack the report zip into <NNN>/ + write manifest ---
-chmod +x $GITHUB_WORKSPACE/ci/collect_umbra_report.sh
-REPORT_ZIP="$DELIVERY_DIR/$(basename "$BUNDLE_DIR").zip"
-bash $GITHUB_WORKSPACE/ci/collect_umbra_report.sh pack "$BUNDLE_DIR" "$REPORT_ZIP"
-echo "Report zip: $REPORT_ZIP"
-
-# --- report_manifest.sha256 + tip_commit.txt (F5 amend-detection chain) ---
-sha256sum "$BUNDLE_DIR/00_REPORT.txt" "$BUNDLE_DIR/00_CHAT_REPLY.txt" "$BUNDLE_DIR/worklog.md" "$BUNDLE_DIR/01_summary.json" > "$DELIVERY_DIR/report_manifest.sha256"
-printf '%s\n' "$COMMIT_FULL" > "$DELIVERY_DIR/tip_commit.txt"
-# F5: reset the red-run counter on green.
+# --- v8.8: PC archive removed. No report zip, no manifest, no umbra-fetch.bat, no INDEX.txt,
+#     no reports-branch push. The proof bundle stays in build_reports/ (workspace,
+#     agent-readable via the Local Gateway). Only F5 state is written to umbra_deliverables/. ---
+printf '%s\n' "$COMMIT_FULL" > "$UMBRA_DELIVERABLES_DIR/tip_commit.txt"
 BRANCH="${GITHUB_REF_NAME:-rebrand/umbra}"
 BRANCH_SAFE="$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '_')"
 printf '0' > "$UMBRA_DELIVERABLES_DIR/red_counter_${BRANCH_SAFE}_${PATCH_NUM}.txt"
 echo "F5: red-run counter reset to 0 (green). tip_commit=$COMMIT_FULL"
-
-# --- F4: umbra-fetch.bat ---
-cat > "$DELIVERY_DIR/umbra-fetch.bat" <<'BAT'
-@echo off
-REM === Umbra fetch (build #__NNN__, commit __SHORT__) ===
-REM Source (DELIVERY DIR - never _work/):
-REM   /home/nikit/umbra_deliverables/__NNN__/__APK__
-REM Expected sha256: __SHA__
-REM From Windows (adjust the distro name if your WSL distro is not "Ubuntu"):
-copy /Y "\\wsl$\Ubuntu\home\nikit\umbra_deliverables\__NNN__\__APK__" "%USERPROFILE%\Desktop\__APK__"
-if errorlevel 1 (
-  echo ERROR: copy failed. From WSL run:
-  echo   cp /home/nikit/umbra_deliverables/__NNN__/__APK__ to your Desktop
-  exit /b 1
-)
-echo Copied to %%USERPROFILE%%\Desktop\__APK__
-echo Verify sha256: certutil -hashfile "%%USERPROFILE%%\Desktop\__APK__" SHA256
-echo Expected sha256: __SHA__
-BAT
-sed -i \
-  -e "s/__NNN__/$NNN/g" \
-  -e "s/__SHORT__/$SHORT/g" \
-  -e "s|__APK__|$CANONICAL_APK|g" \
-  -e "s|__SHA__|$DELIVERED_SHA|g" \
-  "$DELIVERY_DIR/umbra-fetch.bat"
-echo "F4: umbra-fetch.bat written (Source = $DELIVERY_DIR/$CANONICAL_APK)."
-
-# --- INDEX.txt ---
-printf '%s  %s  (report+apk, commit %s, run #%s, %s)\n' "$NNN" "$(basename "$BUNDLE_DIR").zip" "$SHORT" "$RUN_NUMBER" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
-  >> "$UMBRA_DELIVERABLES_DIR/INDEX.txt"
-
-echo "=== $DELIVERY_DIR (ls -la) ==="
-ls -la "$DELIVERY_DIR"
-echo "=== umbra_deliverables INDEX.txt (tail) ==="
-tail -5 "$UMBRA_DELIVERABLES_DIR/INDEX.txt" 2>/dev/null || true
-
-# --- Umbra: доставка текстового отчёта в ветку reports (не-фатально) ---
-bash "$(dirname "$0")/umbra_deliver_report.sh" "$BUNDLE_DIR" || true
+echo "v8.8: PC report archive removed. APK retained via GitHub draft release; proof bundle kept in-agent at $BUNDLE_DIR (workspace), not copied to PC."
+echo "=== proof bundle contents ($BUNDLE_DIR) ==="
+ls -la "$BUNDLE_DIR" "$BUNDLE_DIR/proof" 2>/dev/null || true
