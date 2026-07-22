@@ -1,21 +1,21 @@
-# REPORT — Umbra 109_awg_engine_bundle (verCode 1265, versionName 12.9.0)
+# REPORT — Umbra 110_warp_config_scaffold (verCode 1266, versionName 12.9.0)
 
 ## Build
-- Patch: 109_awg_engine_bundle (number 109)
-- verCode: 1265
+- Patch: 110_warp_config_scaffold (number 110)
+- verCode: 1266
 - versionName: 12.9.0
 - package: one.umbra.app
-- apk_filename: umbra-v12.9.0-1265-arm64-v8a.apk
-- apk_sha256: 7b0573e4e7f8e3761d7ddb4c4637b530b05335fe969d9c701e6498be3a36407f
+- apk_filename: umbra-v12.9.0-1266-arm64-v8a.apk
+- apk_sha256: 8f7dc43e42f3bdf3d086602f4159546fe83d74cdccbe29c0767a2e6c7b206617
 - signing: v2, RSA-4096, cert sha256 49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb
 - base: risin42/NagramX @ pinned FORK_SHA (frozen APP_VERSION_NAME)
 - phase: infra_v8.7_evidence_gate_live
 
 ## Tasks
-- [1] 109_awg_engine_bundle: build at commit 90aff95 (verCode 1265, versionName 12.9.0)
+- [1] 110_warp_config_scaffold: build at commit cb140bc (verCode 1266, versionName 12.9.0)
 - [2] phase=infra_v8.7_evidence_gate_live: compile-gate + evidence-gate + Pack + §7-increment wiring for this run
-- [3] apk_sha256=7b0573e4e7f8e376... apk_filename=umbra-v12.9.0-1265-arm64-v8a.apk
+- [3] apk_sha256=8f7dc43e42f3bdf3... apk_filename=umbra-v12.9.0-1266-arm64-v8a.apk
 
-Commit: 90aff95 (90aff95ccfe4d3dd7bf7a7770c6f6d46d856f6f9)
-CI run: #208 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29901187462
+Commit: cb140bc (cb140bc7f0ebce78a50ab38698ebdee70fb0abd7)
+CI run: #209 — https://github.com/halllonns93721/MyForkTelegram/actions/runs/29954802845
 Forward commit only (D3). No git tags. PAT never inlined. clean:true.

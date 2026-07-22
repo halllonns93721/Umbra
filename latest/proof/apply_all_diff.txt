@@ -1,220 +1,335 @@
-=== PATCH_MAX introduction diff: 109_awg_engine_bundle ===
---- git log --oneline -- patches/rebrand/109_awg_engine_bundle.py ---
-a5550c4 fix: patch 109 — exclude transitive com.google.android.material:material (R8 dup with vendored color utilities)
-576fb78 fix: patch 109 pivot — drop in-gradle sha256 gate; enforce AAR pin via CI (ci/umbra_verify_awg_aar.sh)
-ebd4b0c fix: patch 109 — afterEvaluate + lazy FileCollection (fix #196 AGP config-timing)
-524dbdb fix: patch 109 — config-cache compatible sha256 gate (fix #195)
-68362a2 feat: patch 109 — AWG engine bundle (AAR dep + verCode 1265 + hardened sha256 gate)
+=== PATCH_MAX introduction diff: 110_warp_config_scaffold ===
+--- git log --oneline -- patches/rebrand/110_warp_config_scaffold.py ---
+cb140bc feat(warp): patch 110 — Phase C.1 WARP/AWG config scaffold
 
---- git show 68362a2ff2820b0531e2c015e26f7525f9d40cbc -- patches/rebrand/109_awg_engine_bundle.py ---
-commit 68362a2ff2820b0531e2c015e26f7525f9d40cbc
-Author: Z User <z@container>
-Date:   Sun Jul 19 09:32:01 2026 +0000
+--- git show cb140bc7f0ebce78a50ab38698ebdee70fb0abd7 -- patches/rebrand/110_warp_config_scaffold.py ---
+commit cb140bc7f0ebce78a50ab38698ebdee70fb0abd7
+Author: halllonns93721 <lytfer6@gmail.com>
+Date:   Thu Jul 23 01:21:44 2026 +0500
 
-    feat: patch 109 — AWG engine bundle (AAR dep + verCode 1265 + hardened sha256 gate)
+    feat(warp): patch 110 — Phase C.1 WARP/AWG config scaffold
     
-    Phase B (build-only): bundle the AmneziaWG engine AAR.
+    Build-only, compile-safe foundation for Auto-Bypass Phase C (on-device WARP
+    self-registration). Adds a numbered patch that, at apply time, creates the
+    org.telegram.umbra.warp package (pure-Java .conf assembler implementing the
+    fixed AmneziaWG obfuscation contract H1..H4=1/2/3/4 / S1..S4=0 / no I1..I5 /
+    random Jc,Jmin,Jmax; Cloudflare peer pinned; NO AllowedIPs) + a manual
+    AndroidKeyStore AES-GCM helper + a REDACTED seed .conf fallback, and bumps
+    verCode 1265 -> 1266. No networking, no keygen, no UI toggle, no routing —
+    those land in patch 111 (Phase C.2) with the androidTest harness + device test.
     
-    Edits to TMessagesProj/build.gradle ONLY (3 edits via patch 109):
-      (a) Add dependency: implementation 'com.zaneschepke:amneziawg-android:2.3.7'
-      (b) Bump verCode: 1264 -> 1265 (monotonic upgrade over blessed dir 024/025)
-      (c) Add hardened sha256 gate task 'verifyAmneziawgAarSha256':
-          - Uses ArtifactView (NOT runtimeClasspath resolvedArtifacts) to resolve
-            the ORIGINAL .aar from the Gradle modules cache (avoids AGP-transform pitfall)
-          - Fallback: scans ~/.gradle/caches/modules-2/files-2.1/com.zaneschepke/...
-          - Mandatory self-check: file name == 'amneziawg-android-2.3.7.aar' AND
-            size == 13107807 bytes (prevents silent no-op)
-          - Zero-found FAIL (not skip), name/size/count FAIL
-          - sha256 hard-FAIL if != b08c96190d34244626cad1db79618f1658481974a829a2c42527d7a6989c3429
-          - assembleRelease dependsOn verifyAmneziawgAarSha256
-    
-    apply_all.sh: 109_awg_engine_bundle added LAST.
-    
-    NO UI, NO WARP registration, NO split-tunnel routing (Phases C/D/E).
-    AAR manifest auto-merges (AbstractBackend$VpnService + BIND_VPN_SERVICE).
+    Registered LAST in apply_all.sh (1-arg loop). Idempotent (clean:true).
 
-diff --git a/patches/rebrand/109_awg_engine_bundle.py b/patches/rebrand/109_awg_engine_bundle.py
+diff --git a/patches/rebrand/110_warp_config_scaffold.py b/patches/rebrand/110_warp_config_scaffold.py
 new file mode 100644
-index 0000000..ca5ab6c
+index 0000000..c13cabc
 --- /dev/null
-+++ b/patches/rebrand/109_awg_engine_bundle.py
-@@ -0,0 +1,176 @@
++++ b/patches/rebrand/110_warp_config_scaffold.py
+@@ -0,0 +1,304 @@
 +#!/usr/bin/env python3
 +"""
-+109_awg_engine_bundle.py — Phase B: bundle the AmneziaWG engine AAR (build-only).
++110_warp_config_scaffold.py — Phase C.1: WARP/AmneziaWG config scaffold (build-only).
 +
 +CONTEXT:
-+  Phase B of the Umbra Auto-Bypass epic. Adds the AmneziaWG engine AAR
-+  (com.zaneschepke:amneziawg-android:2.3.7, Apache-2.0) to the build.
-+  BUILD-ONLY — NO UI wiring, NO WARP self-registration, NO split-tunnel routing.
-+  The AAR's manifest (declaring AbstractBackend$VpnService with BIND_VPN_SERVICE)
-+  auto-merges via AGP — no manual <service> declaration needed.
++  Phase C of the Umbra Auto-Bypass epic (on-device WARP self-registration).
++  This is the DETERMINISTIC, compile-safe foundation slice (C.1). It adds NO
++  networking, NO key generation, NO UI toggle, NO routing — only pure, testable
++  building blocks that compile against the app + the Phase-B AAR already bundled
++  by patch 109. The live pieces (keygen via the AAR crypto API, OkHttp Cloudflare
++  registration, the androidTest harness + Config.parse instrumented test, and the
++  mandatory settings toggle) land in patch 111 (Phase C.2) where they are
++  device-verified together. Rationale: src/androidTest is absent and build.gradle
++  has no testInstrumentationRunner, so a real instrumented test requires standing
++  up the harness first — deferred to keep C.1 first-try green.
 +
-+EDITS to TMessagesProj/build.gradle ONLY:
-+  (a) Add dependency: implementation 'com.zaneschepke:amneziawg-android:2.3.7'
-+  (b) Bump verCode: 1264 -> 1265 (monotonic upgrade over blessed dir 024/025)
-+  (c) Add a Gradle build-time sha256 GATE task that resolves the AAR from the
-+      Gradle artifact cache, computes its sha256, and hard-FAILs if it != the
-+      pinned value. Wired so assembleRelease depends on it.
++OBFUSCATION CONTRACT (AmneziaWG, for DIRECT Cloudflare-WARP peer compatibility):
++  FIXED : H1=1 H2=2 H3=3 H4=4 ; S1=0 S2=0 S3=0 S4=0 ; I1..I5 OMITTED.
++  RANDOM: Jc (3..10), Jmin, Jmax per install (Jmin < Jmax).
++  Cloudflare WARP peer public key: bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=
++  AllowedIPs is intentionally NOT set here (split-tunnel scope = Phase D).
 +
-+PIN (sha256 of amneziawg-android-2.3.7.aar, verified by clean re-download):
-+  b08c96190d34244626cad1db79618f1658481974a829a2c42527d7a6989c3429
++CREATES (main source only; written into the checked-out tree at apply time):
++  - TMessagesProj/src/main/java/org/telegram/umbra/warp/UmbraWarpConfig.java
++  - TMessagesProj/src/main/java/org/telegram/umbra/warp/UmbraWarpKeyStore.java
++  - TMessagesProj/src/main/assets/umbra/warp_seed.conf   (REDACTED — no real keys)
 +
-+Usage: python3 109_awg_engine_bundle.py <nagramx-src-root>
++EDITS:
++  - TMessagesProj/build.gradle: verCode 1265 -> 1266.
++
++Usage: python3 110_warp_config_scaffold.py <nagramx-src-root>
 +"""
 +import sys, os
 +
 +SRC = sys.argv[1]
 +if not os.path.isdir(SRC):
-+    raise SystemExit(f"PATCH 109 FAIL: src root not found: {SRC}")
-+
-+# --- replace_exact helper (matches patches 96-108 style) ---
-+def replace_exact(s, old, new, expected, label, box):
-+    count = s.count(old)
-+    if count != expected:
-+        raise SystemExit(
-+            f"PATCH 109 FAIL: {label}: expected {expected} occurrence(s) of "
-+            f"{old!r}, found {count}"
-+        )
-+    s2 = s.replace(old, new)
-+    box[0] += count
-+    return s2
++    raise SystemExit(f"PATCH 110 FAIL: src root not found: {SRC}")
 +
 +chg = [0]
 +
-+# =====================================================================
-+# EDIT 1 — build.gradle: verCode 1264 -> 1265
-+# (after patch 106 applied 1263->1264, this bumps to 1265)
-+# =====================================================================
-+BG_PATH = os.path.join(SRC, "TMessagesProj", "build.gradle")
-+if not os.path.isfile(BG_PATH):
-+    raise SystemExit(f"PATCH 109 FAIL: TMessagesProj/build.gradle not found at {BG_PATH}")
++def replace_exact(s, old, new, expected, label, box):
++    n = s.count(old)
++    if n != expected:
++        raise SystemExit(f"PATCH 110 FAIL [{label}]: expected {expected} occurrence(s), found {n}")
++    box[0] += n
++    return s.replace(old, new)
 +
-+s = open(BG_PATH, encoding="utf-8").read()
-+orig = s
++def write_if_changed(path, content, label):
++    if os.path.exists(path) and open(path, encoding="utf-8").read() == content:
++        print(f"  {label}: unchanged (idempotent)")
++        return 0
++    os.makedirs(os.path.dirname(path), exist_ok=True)
++    open(path, "w", encoding="utf-8").write(content)
++    print(f"  {label}: written")
++    return 1
 +
-+# EDIT 1a: verCode bump
-+s = replace_exact(s, "def verCode = 1264", "def verCode = 1265", 1, "build.gradle verCode 1264->1265", chg)
++created = 0
++WARP_DIR = os.path.join(SRC, "TMessagesProj", "src", "main", "java", "org", "telegram", "umbra", "warp")
++ASSETS_DIR = os.path.join(SRC, "TMessagesProj", "src", "main", "assets", "umbra")
 +
-+# EDIT 1b: add AAR dependency (before the last 'compileOnly fileTree' line)
-+AAR_DEP_LINE = "    implementation 'com.zaneschepke:amneziawg-android:2.3.7' // AmneziaWG engine (Phase B, Apache-2.0)"
-+AAR_MARKER = "    compileOnly fileTree('libs')"
-+if AAR_DEP_LINE not in s:
-+    if AAR_MARKER not in s:
-+        raise SystemExit(f"PATCH 109 FAIL: marker '{AAR_MARKER}' not found in build.gradle")
-+    s = s.replace(AAR_MARKER, AAR_DEP_LINE + "\n" + AAR_MARKER, 1)
-+    chg[0] += 1
-+    print(f"  build.gradle: 1 edit (add AAR dependency: com.zaneschepke:amneziawg-android:2.3.7)")
++# ============================ 1) UmbraWarpConfig.java ============================
++UMBRA_WARP_CONFIG = r'''package org.telegram.umbra.warp;
 +
-+# EDIT 1c: add sha256 gate task at the end of build.gradle (after the dependencies block)
-+GATE_TASK = '''
-+// =====================================================================
-+// v8.7 E2 (patch 109): sha256 gate for the AmneziaWG AAR — HARDENED.
-+//
-+// PITFALL AVOIDED: runtimeClasspath resolves the AGP-TRANSFORMED artifact
-+// (exploded dir / classes.jar), NOT the original .aar. Hashing that gives a
-+// false sha256. Instead, we use an ArtifactView with LenientConfiguration
-+// filtered to artifactType='aar' + component group 'com.zaneschepke', which
-+// resolves the ORIGINAL .aar file from the Gradle modules cache.
-+//
-+// MANDATORY SELF-CHECK: the hashed file MUST be named
-+// 'amneziawg-android-2.3.7.aar' AND be exactly 13107807 bytes. If zero AAR
-+// files are found, the build FAILs (not skip). This prevents silent no-op.
-+//
-+// PIN: b08c96190d34244626cad1db79618f1658481974a829a2c42527d7a6989c3429
-+// SIZE: 13107807 bytes
-+// =====================================================================
-+def umbraAwgAarSha256 = 'b08c96190d34244626cad1db79618f1658481974a829a2c42527d7a6989c3429'
-+def umbraAwgAarExpectedSize = 13107807L
++import java.util.Random;
 +
-+tasks.register('verifyAmneziawgAarSha256') {
-+    group = 'verification'
-+    description = 'Verify the AmneziaWG AAR original .aar sha256 + size match pinned values.'
-+    doLast {
-+        // Resolve the ORIGINAL .aar (not the AGP-transformed runtimeClasspath artifact).
-+        // ArtifactView with lenient config + artifactType='aar' filter gives us the
-+        // raw .aar file from ~/.gradle/caches/modules-2/files-2.1/com.zaneschepke/...
-+        def aarFiles = []
-+        try {
-+            def view = configurations.runtimeClasspath.incoming.artifactView { config ->
-+                config.lenient = true
-+                config.componentFilter { id -> id.group == 'com.zaneschepke' && id.module == 'amneziawg-android' }
-+                config.attributes { it.attribute(org.gradle.api.attributes.ArtifactTypeDefinition.ARTIFACT_TYPE, 'aar') }
-+            }
-+            aarFiles = view.artifacts.artifacts.collect { it.file }
-+        } catch (Exception e) {
-+            throw new GradleException("AWG sha256 GATE FAIL: could not resolve artifact view: ${e.message}")
++/**
++ * UmbraWarpConfig — patch 110 (Phase C.1). Pure-Java assembler for an AmneziaWG
++ * .conf that targets the Cloudflare WARP peer directly.
++ *
++ * Obfuscation contract (FIXED for direct-WARP compatibility):
++ *   H1=1 H2=2 H3=3 H4=4 ; S1=0 S2=0 S3=0 S4=0 ; I1..I5 omitted.
++ *   Jc/Jmin/Jmax randomized per install (see randomJunk()).
++ *
++ * Does NO networking and NO key generation. It receives already-known key
++ * material + assigned addresses (from the seed fallback in C.1, or from live
++ * registration in C.2) and returns a .conf string. It deliberately does NOT set
++ * AllowedIPs routing scope (split-tunnel is Phase D).
++ */
++public final class UmbraWarpConfig {
++
++    /** Cloudflare WARP peer public key (stable, public value). */
++    public static final String WARP_PEER_PUBLIC_KEY = "bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=";
++    /** Default Cloudflare WARP endpoint; pin by IP to avoid DNS. */
++    public static final String WARP_DEFAULT_ENDPOINT = "162.159.192.1:2408";
++    /** WARP interface MTU. */
++    public static final int WARP_MTU = 1280;
++    /** Keepalive to hold the NAT mapping. */
++    public static final int WARP_KEEPALIVE = 25;
++
++    private UmbraWarpConfig() {}
++
++    /** Randomized AmneziaWG junk params (Jc, Jmin, Jmax), guaranteeing Jmin < Jmax. */
++    public static final class JunkParams {
++        public final int jc, jmin, jmax;
++        public JunkParams(int jc, int jmin, int jmax) { this.jc = jc; this.jmin = jmin; this.jmax = jmax; }
++    }
++
++    /** Generate per-install randomized junk params within safe direct-WARP bounds. */
++    public static JunkParams randomJunk() {
++        Random r = new Random();
++        int jc = 3 + r.nextInt(8);              // 3..10 junk packets
++        int jmin = 8 + r.nextInt(25);           // 8..32
++        int jmax = jmin + 16 + r.nextInt(48);   // jmin+16 .. jmin+63 (ensures jmin < jmax)
++        return new JunkParams(jc, jmin, jmax);
++    }
++
++    /**
++     * Assemble an AmneziaWG .conf string.
++     *
++     * @param privateKeyBase64 our interface private key (base64); required
++     * @param addressV4        assigned v4 with CIDR, e.g. "172.16.0.2/32"
++     * @param addressV6        assigned v6 with CIDR, or null to omit
++     * @param dnsCsv           DNS servers CSV, or null to omit
++     * @param endpoint         peer endpoint host:port (pin by IP); null uses the default
++     * @param junk             randomized junk params; null generates fresh ones
++     */
++    public static String assemble(String privateKeyBase64,
++                                  String addressV4,
++                                  String addressV6,
++                                  String dnsCsv,
++                                  String endpoint,
++                                  JunkParams junk) {
++        if (privateKeyBase64 == null || privateKeyBase64.isEmpty()) {
++            throw new IllegalArgumentException("privateKeyBase64 required");
 +        }
++        if (junk == null) junk = randomJunk();
++        String ep = (endpoint == null || endpoint.isEmpty()) ? WARP_DEFAULT_ENDPOINT : endpoint;
++        StringBuilder addr = new StringBuilder();
++        addr.append((addressV4 != null && !addressV4.isEmpty()) ? addressV4 : "172.16.0.2/32");
++        if (addressV6 != null && !addressV6.isEmpty()) addr.append(", ").append(addressV6);
 +
-+        // Filter to files named *.aar (the view may still return transformed artifacts
-+        // on some AGP versions; only accept actual .aar files).
-+        aarFiles = aarFiles.findAll { it.name.endsWith('.aar') }
-+
-+        if (aarFiles.isEmpty()) {
-+            // Fallback: scan the Gradle modules cache directly.
-+            def gradleCacheDir = new File(gradle.gradleUserHomeDir, "caches/modules-2/files-2.1/com.zaneschepke/amneziawg-android/2.3.7")
-+            logger.lifecycle("AWG sha256 GATE: artifactView returned no .aar files; scanning Gradle cache at ${gradleCacheDir.absolutePath}")
-+            if (gradleCacheDir.exists()) {
-+                gradleCacheDir.eachFileRecurse { f ->
-+                    if (f.name == 'amneziawg-android-2.3.7.aar') { aarFiles << f }
-+                }
-+            }
-+        }
-+
-+        if (aarFiles.isEmpty()) {
-+            throw new GradleException("AWG sha256 GATE FAIL: zero .aar files found for com.zaneschepke:amneziawg-android:2.3.7. The dependency may be missing or the Gradle cache is empty. Run assembleRelease with --refresh-dependencies first.")
-+        }
-+
-+        // SELF-CHECK: exactly ONE .aar file, named correctly, with the expected size.
-+        if (aarFiles.size() > 1) {
-+            throw new GradleException("AWG sha256 GATE FAIL: found ${aarFiles.size()} .aar files (expected 1): ${aarFiles.collect { it.absolutePath }}")
-+        }
-+        def aarFile = aarFiles[0]
-+        if (aarFile.name != 'amneziawg-android-2.3.7.aar') {
-+            throw new GradleException("AWG sha256 GATE FAIL: AAR file name is '${aarFile.name}' but expected 'amneziawg-android-2.3.7.aar'. The version may have been silently bumped.")
-+        }
-+        def actualSize = aarFile.length()
-+        if (actualSize != umbraAwgAarExpectedSize) {
-+            throw new GradleException("AWG sha256 GATE FAIL: AAR size is ${actualSize} bytes but expected ${umbraAwgAarExpectedSize}. The artifact may have been tampered with or silently bumped.")
-+        }
-+
-+        // Compute sha256 of the ORIGINAL .aar file.
-+        def md = java.security.MessageDigest.getInstance('SHA-256')
-+        aarFile.withInputStream { is -> byte[] buf = new byte[8192]; int n; while ((n = is.read(buf)) > 0) { md.update(buf, 0, n) } }
-+        def computed = md.digest().collect { String.format('%02x', it) }.join('')
-+
-+        logger.lifecycle("AWG sha256 GATE: AAR=${aarFile.name} size=${actualSize} computed=${computed} pinned=${umbraAwgAarSha256}")
-+
-+        if (computed != umbraAwgAarSha256) {
-+            throw new GradleException("AWG sha256 GATE FAIL: computed sha256 (${computed}) != pinned (${umbraAwgAarSha256}). The AAR has been tampered with or silently bumped.")
-+        }
-+        logger.lifecycle("AWG sha256 GATE: PASS (name OK, size OK, sha256 OK)")
++        StringBuilder sb = new StringBuilder();
++        sb.append("[Interface]\n");
++        sb.append("PrivateKey = ").append(privateKeyBase64).append("\n");
++        sb.append("Address = ").append(addr).append("\n");
++        if (dnsCsv != null && !dnsCsv.isEmpty()) sb.append("DNS = ").append(dnsCsv).append("\n");
++        sb.append("MTU = ").append(WARP_MTU).append("\n");
++        // AmneziaWG obfuscation — FIXED headers/sizes for direct-WARP compatibility.
++        sb.append("Jc = ").append(junk.jc).append("\n");
++        sb.append("Jmin = ").append(junk.jmin).append("\n");
++        sb.append("Jmax = ").append(junk.jmax).append("\n");
++        sb.append("S1 = 0\n");
++        sb.append("S2 = 0\n");
++        sb.append("S3 = 0\n");
++        sb.append("S4 = 0\n");
++        sb.append("H1 = 1\n");
++        sb.append("H2 = 2\n");
++        sb.append("H3 = 3\n");
++        sb.append("H4 = 4\n");
++        // I1..I5 intentionally omitted (direct-WARP compatibility).
++        sb.append("\n[Peer]\n");
++        sb.append("PublicKey = ").append(WARP_PEER_PUBLIC_KEY).append("\n");
++        sb.append("Endpoint = ").append(ep).append("\n");
++        sb.append("PersistentKeepalive = ").append(WARP_KEEPALIVE).append("\n");
++        // NOTE: AllowedIPs deliberately NOT set here (split-tunnel scope = Phase D).
++        return sb.toString();
 +    }
 +}
++'''
++created += write_if_changed(os.path.join(WARP_DIR, "UmbraWarpConfig.java"), UMBRA_WARP_CONFIG, "UmbraWarpConfig.java")
 +
-+// Wire assembleRelease to depend on the gate task.
-+afterEvaluate {
-+    tasks.named('assembleRelease').configure { dependsOn('verifyAmneziawgAarSha256') }
++# ============================ 2) UmbraWarpKeyStore.java ============================
++UMBRA_WARP_KEYSTORE = r'''package org.telegram.umbra.warp;
++
++import android.security.keystore.KeyGenParameterSpec;
++import android.security.keystore.KeyProperties;
++import android.util.Base64;
++
++import java.security.KeyStore;
++
++import javax.crypto.Cipher;
++import javax.crypto.KeyGenerator;
++import javax.crypto.SecretKey;
++import javax.crypto.spec.GCMParameterSpec;
++
++/**
++ * UmbraWarpKeyStore — patch 110 (Phase C.1). Manual AndroidKeyStore + AES-GCM
++ * envelope for at-rest secrets (the WARP private key + registration token are
++ * stored here in Phase C.2). Deliberately avoids androidx.security:security-crypto
++ * (alpha) and Tink — no new dependency.
++ *
++ * encrypt() output layout, then Base64(NO_WRAP):
++ *   [1 byte iv-length][iv][ciphertext+GCM tag]
++ */
++public final class UmbraWarpKeyStore {
++
++    private static final String ANDROID_KEYSTORE = "AndroidKeyStore";
++    private static final String KEY_ALIAS = "umbra_warp_secret_v1";
++    private static final String TRANSFORMATION = "AES/GCM/NoPadding";
++    private static final int GCM_TAG_BITS = 128;
++
++    private UmbraWarpKeyStore() {}
++
++    private static SecretKey getOrCreateKey() throws Exception {
++        KeyStore ks = KeyStore.getInstance(ANDROID_KEYSTORE);
++        ks.load(null);
++        if (ks.containsAlias(KEY_ALIAS)) {
++            KeyStore.Entry entry = ks.getEntry(KEY_ALIAS, null);
++            if (entry instanceof KeyStore.SecretKeyEntry) {
++                return ((KeyStore.SecretKeyEntry) entry).getSecretKey();
++            }
++        }
++        KeyGenerator kg = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, ANDROID_KEYSTORE);
++        KeyGenParameterSpec spec = new KeyGenParameterSpec.Builder(KEY_ALIAS,
++                KeyProperties.PURPOSE_ENCRYPT | KeyProperties.PURPOSE_DECRYPT)
++                .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
++                .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
++                .setKeySize(256)
++                .build();
++        kg.init(spec);
++        return kg.generateKey();
++    }
++
++    /** Encrypt a UTF-8 string; returns a Base64(NO_WRAP) envelope, or null on failure. */
++    public static String encrypt(String plaintext) {
++        if (plaintext == null) return null;
++        try {
++            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
++            cipher.init(Cipher.ENCRYPT_MODE, getOrCreateKey());
++            byte[] iv = cipher.getIV();
++            byte[] ct = cipher.doFinal(plaintext.getBytes("UTF-8"));
++            byte[] out = new byte[1 + iv.length + ct.length];
++            out[0] = (byte) iv.length;
++            System.arraycopy(iv, 0, out, 1, iv.length);
++            System.arraycopy(ct, 0, out, 1 + iv.length, ct.length);
++            return Base64.encodeToString(out, Base64.NO_WRAP);
++        } catch (Throwable t) {
++            return null;
++        }
++    }
++
++    /** Decrypt a Base64(NO_WRAP) envelope produced by encrypt(); returns null on failure. */
++    public static String decrypt(String stored) {
++        if (stored == null) return null;
++        try {
++            byte[] in = Base64.decode(stored, Base64.NO_WRAP);
++            int ivLen = in[0] & 0xFF;
++            byte[] iv = new byte[ivLen];
++            System.arraycopy(in, 1, iv, 0, ivLen);
++            byte[] ct = new byte[in.length - 1 - ivLen];
++            System.arraycopy(in, 1 + ivLen, ct, 0, ct.length);
++            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
++            cipher.init(Cipher.DECRYPT_MODE, getOrCreateKey(), new GCMParameterSpec(GCM_TAG_BITS, iv));
++            return new String(cipher.doFinal(ct), "UTF-8");
++        } catch (Throwable t) {
++            return null;
++        }
++    }
 +}
 +'''
-+if "verifyAmneziawgAarSha256" not in s:
-+    s = s.rstrip() + "\n" + GATE_TASK
-+    chg[0] += 1
-+    print(f"  build.gradle: 1 edit (add sha256 gate task 'verifyAmneziawgAarSha256')")
++created += write_if_changed(os.path.join(WARP_DIR, "UmbraWarpKeyStore.java"), UMBRA_WARP_KEYSTORE, "UmbraWarpKeyStore.java")
 +
-+if s != orig:
-+    open(BG_PATH, "w", encoding="utf-8").write(s)
++# ============================ 3) warp_seed.conf (REDACTED) ============================
++WARP_SEED = (
++    "# Umbra WARP seed fallback (REDACTED TEMPLATE — patch 110 / Phase C.1)\n"
++    "# Contains NO real keys. Structural fallback used only if on-device WARP\n"
++    "# self-registration (Phase C.2) fails. Replace REDACTED_* at runtime with\n"
++    "# generated/registered material. Do NOT commit real keys.\n"
++    "[Interface]\n"
++    "PrivateKey = REDACTED_PRIVATE_KEY_BASE64\n"
++    "Address = 172.16.0.2/32\n"
++    "MTU = 1280\n"
++    "Jc = 4\n"
++    "Jmin = 16\n"
++    "Jmax = 64\n"
++    "S1 = 0\n"
++    "S2 = 0\n"
++    "S3 = 0\n"
++    "S4 = 0\n"
++    "H1 = 1\n"
++    "H2 = 2\n"
++    "H3 = 3\n"
++    "H4 = 4\n"
++    "\n"
++    "[Peer]\n"
++    "PublicKey = bmXOC+F1FxEMF9dyiK2H5/1SUtzH0JuVo51h2wPfgyo=\n"
++    "Endpoint = 162.159.192.1:2408\n"
++    "PersistentKeepalive = 25\n"
++)
++created += write_if_changed(os.path.join(ASSETS_DIR, "warp_seed.conf"), WARP_SEED, "assets/umbra/warp_seed.conf")
 +
-+# =====================================================================
-+# Assert totals
-+# =====================================================================
-+EXPECTED_EDITS = 3  # verCode + dep + gate task
-+if chg[0] != EXPECTED_EDITS:
-+    raise SystemExit(f"PATCH 109 FAIL: expected {EXPECTED_EDITS} edits, applied {chg[0]}")
++# ============================ 4) build.gradle: verCode 1265 -> 1266 ============================
++BG = os.path.join(SRC, "TMessagesProj", "build.gradle")
++if not os.path.isfile(BG):
++    raise SystemExit(f"PATCH 110 FAIL: build.gradle not found at {BG}")
++bs = open(BG, encoding="utf-8").read()
++if "def verCode = 1265" in bs:
++    bs = replace_exact(bs, "def verCode = 1265", "def verCode = 1266", 1, "verCode 1265->1266", chg)
++    open(BG, "w", encoding="utf-8").write(bs)
++    print("  build.gradle: verCode 1265 -> 1266")
++elif "def verCode = 1266" in bs:
++    print("  build.gradle: verCode already 1266 (idempotent)")
++else:
++    raise SystemExit("PATCH 110 FAIL: verCode anchor not found (expected 'def verCode = 1265' or 1266)")
 +
-+print(f"  build.gradle: 1 edit (verCode 1264 -> 1265)")
-+print(f"  TOTAL: {chg[0]} edits (EXPECTED_EDITS={EXPECTED_EDITS})")
-+print("  Patch 109 (AWG engine bundle — AAR dep + verCode 1265 + sha256 gate) applied successfully.")
++EXPECTED_GRADLE_EDITS = 1
++if chg[0] not in (0, EXPECTED_GRADLE_EDITS):
++    raise SystemExit(f"PATCH 110 FAIL: expected {EXPECTED_GRADLE_EDITS} gradle edit, applied {chg[0]}")
++
++print(f"\n110_warp_config_scaffold: {created} file(s) written, {chg[0]} gradle edit(s) (EXPECTED_GRADLE_EDITS={EXPECTED_GRADLE_EDITS}).")
++print("  org.telegram.umbra.warp: UmbraWarpConfig (.conf assembler) + UmbraWarpKeyStore (AndroidKeyStore AES-GCM)")
++print("  assets/umbra/warp_seed.conf: REDACTED fallback")
++print("  build.gradle: verCode 1266")
++print("  Phase C.1 scaffold applied. Keygen/registration/toggle/device-test -> patch 111 (Phase C.2).")
 === END PATCH_MAX introduction diff ===
 
 === apply_all.sh patch order ===
@@ -277,6 +392,7 @@ for step in \
   107_pack_report_extract \
   108_bundle_evidence_fresh_memo \
   109_awg_engine_bundle \
+  110_warp_config_scaffold \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then

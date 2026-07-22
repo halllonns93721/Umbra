@@ -1,6 +1,6 @@
 === APK (DELIVERED) ===
--rw-r--r-- 1 nikit nikit 58M Jul 22 12:49 /home/nikit/umbra_deliverables/034/umbra-v12.9.0-1265-arm64-v8a.apk
-sha256: 7b0573e4e7f8e3761d7ddb4c4637b530b05335fe969d9c701e6498be3a36407f
+-rw-r--r-- 1 nikit nikit 58M Jul 23 01:28 /home/nikit/umbra_deliverables/035/umbra-v12.9.0-1266-arm64-v8a.apk
+sha256: 8f7dc43e42f3bdf3d086602f4159546fe83d74cdccbe29c0767a2e6c7b206617
 
 === apksigner verify --verbose --print-certs ===
 Verifies
@@ -22,7 +22,7 @@ Signer #1 public key SHA-1 digest: f823d9863276e14b880ebb0b87215d71d5e90121
 Signer #1 public key MD5 digest: ab5f0292113d18e3ae749f5659f7d937
 
 === aapt2 dump badging ===
-package: name='one.umbra.app' versionCode='1265' versionName='12.9.0' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
+package: name='one.umbra.app' versionCode='1266' versionName='12.9.0' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
 install-location:'auto'
 minSdkVersion:'27'
 targetSdkVersion:'36'

@@ -1,0 +1,45 @@
+=== APK (DELIVERED) ===
+-rw-r--r-- 1 nikit nikit 58M Jul 23 01:28 /home/nikit/umbra_deliverables/035/umbra-v12.9.0-1266-arm64-v8a.apk
+sha256: 8f7dc43e42f3bdf3d086602f4159546fe83d74cdccbe29c0767a2e6c7b206617
+
+=== apksigner verify --verbose --print-certs ===
+Verifies
+Verified using v1 scheme (JAR signing): false
+Verified using v2 scheme (APK Signature Scheme v2): true
+Verified using v3 scheme (APK Signature Scheme v3): false
+Verified using v3.1 scheme (APK Signature Scheme v3.1): false
+Verified using v4 scheme (APK Signature Scheme v4): false
+Verified for SourceStamp: false
+Number of signers: 1
+Signer #1 certificate DN: CN=Umbra, OU=tgfork, O=tgfork, L=NA, ST=NA, C=NA
+Signer #1 certificate SHA-256 digest: 49394ff63d8db524ffe9826f58b797481a5dc51d2720c2978f3a3fbd5188d7fb
+Signer #1 certificate SHA-1 digest: d90b145feee283438371f423de50a12fbd5956b1
+Signer #1 certificate MD5 digest: 306c77e7ebd0f4fdf16b9d62a3ab21b4
+Signer #1 key algorithm: RSA
+Signer #1 key size (bits): 4096
+Signer #1 public key SHA-256 digest: 56cc400693301847622527854c037b59bf84f74257a92e74705b46d56a2576fe
+Signer #1 public key SHA-1 digest: f823d9863276e14b880ebb0b87215d71d5e90121
+Signer #1 public key MD5 digest: ab5f0292113d18e3ae749f5659f7d937
+
+=== aapt2 dump badging ===
+package: name='one.umbra.app' versionCode='1266' versionName='12.9.0' platformBuildVersionName='17' platformBuildVersionCode='37' compileSdkVersion='37' compileSdkVersionCodename='17'
+install-location:'auto'
+minSdkVersion:'27'
+targetSdkVersion:'36'
+uses-permission: name='android.permission.READ_CLIPBOARD'
+uses-permission: name='android.permission.BLUETOOTH_CONNECT'
+uses-permission: name='android.permission.INTERNET'
+uses-permission: name='android.permission.FOREGROUND_SERVICE'
+
+=== aapt2 dump permissions ===
+uses-permission: name='android.permission.FOREGROUND_SERVICE'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_DATA_SYNC'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_CAMERA'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_LOCATION'
+uses-permission: name='android.permission.FOREGROUND_SERVICE_MICROPHONE'
+uses-permission: name='android.permission.WAKE_LOCK'
+uses-permission: name='android.permission.RECEIVE_BOOT_COMPLETED'
+uses-permission: name='android.permission.USE_FULL_SCREEN_INTENT'
+uses-permission: name='android.permission.POST_NOTIFICATIONS'

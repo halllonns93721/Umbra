@@ -1,9 +1,9 @@
-=== POST-APPLY: 109_awg_engine_bundle code regions ===
---- grep 'Umbra STEP 109' in UmbraBackgroundActivity.java ---
+=== POST-APPLY: 110_warp_config_scaffold code regions ===
+--- grep 'Umbra STEP 110' in UmbraBackgroundActivity.java ---
 
---- grep 'Umbra STEP 109' in NotificationsService.java ---
+--- grep 'Umbra STEP 110' in NotificationsService.java ---
 
---- grep 'Umbra STEP 109' in NekoSettingsActivity.java ---
+--- grep 'Umbra STEP 110' in NekoSettingsActivity.java ---
 
 --- UmbraBgFullScreen strings (EN+RU) ---
 extera-src/TMessagesProj/src/main/res/values/strings_nax.xml:374:    <string name="UmbraBgFullScreenCalls">Calls on lock screen</string>
@@ -35,5 +35,5 @@ extera-src/TMessagesProj/src/main/res/values-ru-rRU/strings_neko.xml:117:    <st
 451:                        textCell.setTextAndIcon(buildStamp, 0, false);
 
 --- version code ---
-def verCode = 1265
+def verCode = 1266
         versionCode verCode

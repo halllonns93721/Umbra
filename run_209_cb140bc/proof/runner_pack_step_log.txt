@@ -1,0 +1,20 @@
+=== Pack step runner log (v8.6.1) ===
+whoami: nikit
+HOME: /home/nikit
+UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
+PATCH_MAX: 110_warp_config_scaffold
+Commit (buildkit): cb140bc (cb140bc7f0ebce78a50ab38698ebdee70fb0abd7)
+Run number: 209
+Job start epoch (real): 1784751730
+Resolved APK (THIS run): /home/nikit/umbra_deliverables/035/umbra-v12.9.0-1266-arm64-v8a.apk
+APK sha256 (DELIVERED): 8f7dc43e42f3bdf3d086602f4159546fe83d74cdccbe29c0767a2e6c7b206617
+APK size: 60233493 bytes
+version_name: 12.9.0
+version_code: 1266
+canonical filename: umbra-v12.9.0-1266-arm64-v8a.apk
+
+=== ls -la /home/nikit/umbra_deliverables/035 ===
+total 58832
+drwxr-xr-x  2 nikit nikit     4096 Jul 23 01:28 .
+drwxr-xr-x 37 nikit nikit     4096 Jul 23 01:28 ..
+-rw-r--r--  1 nikit nikit 60233493 Jul 23 01:28 umbra-v12.9.0-1266-arm64-v8a.apk
