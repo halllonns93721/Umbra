@@ -14,6 +14,9 @@ name: Build
 #   - a GitHub Release (on tags step0-* / p1-* / p2-* / p3-*).
 # (The workflow APK artifact was removed in v8.9 — Actions storage quota is
 #  exhausted and the APK is already on the runner/WSL after every build.)
+# (v9.0: the device test is gated on the instrumentation class existing in the
+#  tree, so it no longer builds an extra debug+androidTest variant until the
+#  real test lands in patch 111.)
 #
 # REQUIRED REPO SECRETS (Settings -> Secrets and variables -> Actions):
 #   TELEGRAM_APP_ID    your api_id from https://my.telegram.org
@@ -320,7 +323,7 @@ jobs:
           echo "--- TG_KEY_PASS (save as repo secret) ---"
           echo "$KS_PASS"
           echo
-          echo "Set these 4 secrets in: https://github.com/${{ github.repository }}/settings/secrets/actions"
+          echo "Set these 4 secrets in: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/secrets/actions"
           echo "  TG_KS_BASE64, TG_KS_PASS, TG_KS_ALIAS, TG_KEY_PASS"
           echo "============================================"
           # Also write the cert SHA-256 to step summary (masked-safe: it's a public fingerprint)
@@ -827,6 +830,13 @@ jobs:
       # move this step to BEFORE "Publish APK" if you want a red test to block
       # delivery. Proven locally by ~/pD1_ci_dryrun.sh (BUILD SUCCESSFUL,
       # GRADLE_RC=0) against the same assembled+rebranded extera-src tree.
+      #
+      # v9.0 TEST-CLASS EXISTENCE GATE: this step SKIPs early (exit 0) unless the
+      # instrumentation source (UmbraAwgConfigParseTest) actually exists in the
+      # androidTest tree. Until patch 111 wires that class, this avoids building a
+      # whole extra debug+androidTest variant (the biggest CI-time cost). Coverage
+      # is 0 either way, so this weakens NO gate (HARD RULE 10). It auto-activates
+      # the moment the class lands in the tree.
       # ═══════════════════════════════════════════════════════════════════
       - name: Umbra device test (connectedDebugAndroidTest — AWG config parser on real device)
         id: device-test
@@ -844,6 +854,19 @@ jobs:
           chmod +x ./gradlew
           echo "## Device test (connectedDebugAndroidTest)" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          # v9.0 TEST-CLASS EXISTENCE GATE — do NOT build the debug+androidTest
+          # variant (a whole extra build) until the instrumentation class actually
+          # exists in the tree. Until patch 111 wires UmbraAwgConfigParseTest this
+          # SKIPs early (exit 0), so device-test costs ~0 instead of a full second
+          # variant build. When the class lands it auto-activates. Coverage now is
+          # 0 either way, so this weakens NO gate (HARD RULE 10).
+          TEST_REL="src/androidTest/java/$(printf '%s' "$TEST_CLASS" | tr '.' '/')"
+          if [ ! -f "TMessagesProj/${TEST_REL}.kt" ] && [ ! -f "TMessagesProj/${TEST_REL}.java" ]; then
+            echo "::notice::Device test SKIPPED — instrumentation class $TEST_CLASS not present yet; no debug/androidTest variant built. Auto-activates when the class lands (patch 111)."
+            echo "- Result: SKIPPED (test class not implemented yet)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
 
           # 1. Ensure the device is online. adb-phone.service normally keeps it
           #    connected; reconnect defensively. A missing device is a SKIP
