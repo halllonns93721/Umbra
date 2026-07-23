@@ -58,6 +58,7 @@ for step in \
   108_bundle_evidence_fresh_memo \
   109_awg_engine_bundle \
   110_warp_config_scaffold \
+  111_awg_config_parse_test \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
