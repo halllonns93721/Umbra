@@ -900,4 +900,80 @@ jobs:
 
           # 3. Report to the job summary + echo results (artifact upload is
           #    quota-blocked, so surface everything in the log).
-          if [
+          if [ "$RC" -eq 0 ]; then
+            echo "- Result: ✅ PASS" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::DEVICE TEST PASS — $TEST_CLASS green on $DEVICE_SERIAL."
+          else
+            echo "- Result: ❌ FAIL (rc=$RC)" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::DEVICE TEST FAIL (rc=$RC) — $TEST_CLASS on $DEVICE_SERIAL."
+            echo "=================== DEVICE TEST RESULTS (XML tail) ==================="
+            find TMessagesProj/build/outputs/androidTest-results -name '*.xml' -exec cat {} \; 2>/dev/null | tail -200 || true
+            echo "=================== END DEVICE TEST RESULTS ==================="
+          fi
+          # continue-on-error:true above means this exit does NOT fail the job
+          # during rollout; it only sets steps.device-test.outcome for later.
+          exit $RC
+
+      - name: Umbra §7 increment red-run counter (on failure)
+        # F5: runs only if a prior step failed. Increments the per-(branch, PATCH_MAX)
+        # red counter in the delivery dir so the §7 gate hard-stops on the 3rd attempt.
+        # The gate step (early in the job) reads this counter; the Pack step resets it
+        # to 0 on green. Diagnostic-on-failure only: this step never runs on green, so
+        # no counter/terminal noise on a passing build.
+        # G2 (v8.5): a COMPILE-FAIL (compile-gate step failed) MUST NOT increment the
+        # counter (compile-gate.outcome != 'success'). Only post-compile reds count.
+        # v8.7 patch 104 (E1): an AUDIT-MISCONFIG (evidence-gate step failed) MUST NOT
+        # increment §7 either — the `&& steps.evidence-gate.outcome != 'failure'` clause
+        # excludes it. evidence-gate has NO continue-on-error (a real AUDIT-MISCONFIG
+        # fails the job = teeth), so its failure makes the job red, but the §7-exclusion
+        # clause prevents it from burning a §7 red. 4-branch truth:
+        #   compile-fail            -> §7 skipped (compile-gate != success)
+        #   AUDIT-MISCONFIG only    -> §7 skipped (evidence-gate == failure)
+        #   genuine post-compile red -> §7 fires (failure + compile success + eg != failure)
+        #   all green               -> §7 skipped (no failure)
+        if: failure() && steps.compile-gate.outcome == 'success' && steps.evidence-gate.outcome != 'failure'
+        env:
+          UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
+        run: |
+          set -euo pipefail
+          BRANCH="${GITHUB_REF_NAME:-rebrand/umbra}"
+          BRANCH_SAFE="$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '_')"
+          PATCH_MAX="$(ls -1 patches/rebrand/[0-9]*_*.py 2>/dev/null | xargs -n1 basename 2>/dev/null | sort -t_ -k1,1n | tail -1 | sed 's/\.py$//' || true)"
+          PATCH_NUM="${PATCH_MAX%%_*}"
+          COUNTER_FILE="$UMBRA_DELIVERABLES_DIR/red_counter_${BRANCH_SAFE}_${PATCH_NUM}.txt"
+          mkdir -p "$UMBRA_DELIVERABLES_DIR"
+          REDS=0
+          if [ -f "$COUNTER_FILE" ]; then
+            REDS="$(cat "$COUNTER_FILE" 2>/dev/null | tr -dc '0-9' || echo 0)"
+            [ -n "$REDS" ] || REDS=0
+          fi
+          REDS=$((REDS + 1))
+          printf '%s' "$REDS" > "$COUNTER_FILE"
+          echo "§7: red-run counter incremented to $REDS/2 for ($BRANCH, $PATCH_MAX)."
+          if [ "$REDS" -ge 2 ]; then
+            echo "::warning::§7: ceiling (2) reached. The NEXT run for ($BRANCH, $PATCH_MAX) will HARD-STOP at the gate. Resolve the root cause before pushing again."
+          fi
+
+      - name: Create GitHub Release (on tags)
+        if: startsWith(github.ref, 'refs/tags/') && steps.build.outputs.apk_name != ''
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          files: ${{ steps.build.outputs.apk_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/step0-') }}
+          body: |
+            ## MyForkTelegram — arm64-v8a release
+
+            **Base**: `risin42/NagramX` @ `${{ steps.sha.outputs.sha }}` (branch `${{ steps.pin.outputs.fork_branch }}`)
+            **TG version**: ${{ steps.tc.outputs.tg_ver }}
+            **Toolchain**: AGP ${{ steps.tc.outputs.agp }} / Gradle ${{ steps.tc.outputs.gradle }} / compileSdk ${{ steps.tc.outputs.compile_sdk }} / NDK ${{ steps.tc.outputs.ndk }} / JDK ${{ steps.tc.outputs.java }}
+            **Build**: GitHub Actions self-hosted `umbra-builder`, signed.
+            **Signing**: ${{ steps.ks.outputs.mode }}
+
+            **STEP 0 status**: baseline NagramX build. No P1/P2/P3 features yet.
+            Install on Android 14, log in with your own account.
+
+            > If signing says `ephemeral`: uninstall any prior build before installing this APK.
