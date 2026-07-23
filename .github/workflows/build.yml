@@ -320,7 +320,7 @@ jobs:
           echo "--- TG_KEY_PASS (save as repo secret) ---"
           echo "$KS_PASS"
           echo
-          echo "Set these 4 secrets in: {{https://github.com/${{}} github.repository }}/settings/secrets/actions"
+          echo "Set these 4 secrets in: https://github.com/${{ github.repository }}/settings/secrets/actions"
           echo "  TG_KS_BASE64, TG_KS_PASS, TG_KS_ALIAS, TG_KEY_PASS"
           echo "============================================"
           # Also write the cert SHA-256 to step summary (masked-safe: it's a public fingerprint)
