@@ -10,8 +10,10 @@ name: Build
 # toolchain bumps don't break CI.
 #
 # Produces a signed arm64-v8a release APK and publishes it as:
-#   - a workflow artifact (every run), and
+#   - a GitHub DRAFT release (every run; release-asset storage, separate quota), and
 #   - a GitHub Release (on tags step0-* / p1-* / p2-* / p3-*).
+# (The workflow APK artifact was removed in v8.9 — Actions storage quota is
+#  exhausted and the APK is already on the runner/WSL after every build.)
 #
 # REQUIRED REPO SECRETS (Settings -> Secrets and variables -> Actions):
 #   TELEGRAM_APP_ID    your api_id from https://my.telegram.org
@@ -318,7 +320,7 @@ jobs:
           echo "--- TG_KEY_PASS (save as repo secret) ---"
           echo "$KS_PASS"
           echo
-          echo "Set these 4 secrets in: https://github.com/${{ github.repository }}/settings/secrets/actions"
+          echo "Set these 4 secrets in: {{https://github.com/${{}} github.repository }}/settings/secrets/actions"
           echo "  TG_KS_BASE64, TG_KS_PASS, TG_KS_ALIAS, TG_KEY_PASS"
           echo "============================================"
           # Also write the cert SHA-256 to step summary (masked-safe: it's a public fingerprint)
@@ -792,16 +794,6 @@ jobs:
           name: umbra-proof-${{ steps.sha.outputs.short }}
           path: proof/
           if-no-files-found: warn
-          retention-days: 30
-
-      - name: Upload APK artifact (immediately after signing — always produced)
-        continue-on-error: true
-        if: always() && steps.build.outputs.apk_name != ''
-        uses: actions/upload-artifact@v4
-        with:
-          name: MyForkTelegram-arm64-v8a-release-${{ steps.sha.outputs.short }}
-          path: ${{ steps.build.outputs.apk_name }}
-          if-no-files-found: error
           retention-days: 30
 
       - name: ccache statistics
