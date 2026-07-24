@@ -891,7 +891,8 @@ jobs:
         working-directory: extera-src
         env:
           ADB: /home/nikit/android/platform-tools/adb
-          DEVICE_SERIAL: 192.168.0.60:5555
+          TECNO_SERIAL: 106293741K002270
+          NET_SERIAL: 192.168.0.60:5555
           TEST_CLASS: org.telegram.umbra.warp.UmbraAwgConfigParseTest
         run: |
           set -uo pipefail
@@ -901,49 +902,84 @@ jobs:
           echo "" >> "$GITHUB_STEP_SUMMARY"
 
           # v9.0 TEST-CLASS EXISTENCE GATE — do NOT build the debug+androidTest
-          # variant (a whole extra build) until the instrumentation class actually
-          # exists in the tree. Until patch 111 wires UmbraAwgConfigParseTest this
-          # SKIPs early (exit 0), so device-test costs ~0 instead of a full second
-          # variant build. When the class lands it auto-activates. Coverage now is
-          # 0 either way, so this weakens NO gate (HARD RULE 10).
+          # variant until the instrumentation class actually exists in the tree.
+          # Weakens NO gate (HARD RULE 10); coverage is 0 either way when absent.
           TEST_REL="src/androidTest/java/$(printf '%s' "$TEST_CLASS" | tr '.' '/')"
           if [ ! -f "TMessagesProj/${TEST_REL}.kt" ] && [ ! -f "TMessagesProj/${TEST_REL}.java" ]; then
-            echo "::notice::Device test SKIPPED — instrumentation class $TEST_CLASS not present yet; no debug/androidTest variant built. Auto-activates when the class lands (patch 111)."
+            echo "::notice::Device test SKIPPED — instrumentation class $TEST_CLASS not present yet; no debug/androidTest variant built."
             echo "- Result: SKIPPED (test class not implemented yet)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
-          # 1. Ensure the device is online. adb-phone.service normally keeps it
-          #    connected; reconnect defensively. A missing device is a SKIP
-          #    (non-fatal), never a hard failure of this diagnostic step.
-          "$ADB" connect "$DEVICE_SERIAL" || true
-          # v9.2: connectedDebugAndroidTest fans out to EVERY adb device. A stray
-          #    2nd device/emulator on the runner makes the instrumentation crash
-          #    (tests=0, "more than one device/emulator") as on Build #237. Detach
-          #    every non-target device so gradle targets ONLY $DEVICE_SERIAL. USB
-          #    strays can't be auto-detached (warn only). Strengthens the test;
-          #    weakens NO gate (device-test stays non-blocking) — HARD RULE 10.
-          "$ADB" devices | awk 'NR>1 && $1!="" {print $1}' | while read -r _d; do
-            [ "$_d" = "$DEVICE_SERIAL" ] && continue
+          # v9.5: DEVICE TARGET IS AUTO-DETECTED (USB-first). The Tecno may be
+          #   attached over USB (serial like 106293741K002270) OR over the LAN
+          #   (192.168.0.60:5555). We do NOT hardcode a serial. connectedDebug-
+          #   AndroidTest fans out to EVERY adb device, so we (a) detach emulators
+          #   and unstable mDNS/wireless-debug transports, (b) pick a single stable
+          #   target preferring USB, then (c) pin ANDROID_SERIAL so AGP targets ONLY
+          #   that device. Missing device = SKIP (non-fatal). Weakens NO gate.
+          "$ADB" start-server >/dev/null 2>&1 || true
+          # Opportunistically (re)connect the known LAN endpoint; harmless on USB.
+          "$ADB" connect "$NET_SERIAL" >/dev/null 2>&1 || true
+          sleep 1
+
+          # Detach strays that would break single-device targeting or fan out onto
+          #   an unstable transport (Build #242 device-test died on an mDNS drop).
+          "$ADB" devices | awk 'NR>1 && $2=="device"{print $1}' | while read -r _d; do
             case "$_d" in
-              emulator-*) echo "::warning::Killing stray emulator $_d"; "$ADB" -s "$_d" emu kill 2>/dev/null || true ;;
-              *:*)        echo "::warning::Disconnecting stray network device $_d"; "$ADB" disconnect "$_d" 2>/dev/null || true ;;
-              *)          echo "::warning::Stray USB device $_d present — cannot auto-detach; connectedAndroidTest may still fan out." ;;
+              emulator-*)
+                echo "::warning::Killing stray emulator $_d"; "$ADB" -s "$_d" emu kill 2>/dev/null || true ;;
+              adb-*|*_adb-tls-connect._tcp|*_adb-tls-pairing._tcp)
+                echo "::warning::Disconnecting unstable mDNS/wireless-debug transport $_d"; "$ADB" disconnect "$_d" 2>/dev/null || true ;;
             esac
           done
-          "$ADB" -s "$DEVICE_SERIAL" wait-for-device || true
-          if ! "$ADB" -s "$DEVICE_SERIAL" get-state 2>/dev/null | grep -q device; then
-            echo "::warning::Device $DEVICE_SERIAL not online — skipping device test (non-fatal)."
+
+          # Pick the target. Priority: (1) the pinned Tecno Pova 5 USB serial
+          #   ($TECNO_SERIAL) if online; (2) any other USB device (serial has no
+          #   ':' and no mDNS markers); (3) the LAN ip:port device. Keeps the
+          #   canonical device deterministic even if a 2nd phone is plugged in.
+          ONLINE=$("$ADB" devices | awk 'NR>1 && $2=="device"{print $1}')
+          TECNO_DEV=$(printf '%s\n' "$ONLINE" | grep -Fx "$TECNO_SERIAL" | head -n1)
+          USB_DEV=$(printf '%s\n' "$ONLINE" | grep -Ev ':|_adb-tls-|^adb-|^emulator-|^$' | head -n1)
+          NET_DEV=$(printf '%s\n' "$ONLINE" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$' | head -n1)
+          if [ -n "$TECNO_DEV" ]; then TARGET="$TECNO_DEV"; MODE="USB (Tecno pinned)";
+          elif [ -n "$USB_DEV" ]; then TARGET="$USB_DEV"; MODE="USB (auto)";
+          elif [ -n "$NET_DEV" ]; then TARGET="$NET_DEV"; MODE="network (LAN)";
+          else TARGET=""; fi
+
+          if [ -z "$TARGET" ]; then
+            echo "::warning::No online device (USB or LAN) — skipping device test (non-fatal). For USB under WSL, ensure usbipd-win has attached the device to the distro."
+            echo "- Result: SKIPPED (no device online)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          export ANDROID_SERIAL="$TARGET"
+          echo "::notice::Device target = $TARGET ($MODE)"
+
+          "$ADB" -s "$TARGET" wait-for-device || true
+          if ! "$ADB" -s "$TARGET" get-state 2>/dev/null | grep -q device; then
+            echo "::warning::Device $TARGET not online — skipping device test (non-fatal)."
             echo "- Result: SKIPPED (device offline)" >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
-          MODEL=$("$ADB" -s "$DEVICE_SERIAL" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
-          echo "- Device: \`${MODEL:-unknown}\` ($DEVICE_SERIAL)" >> "$GITHUB_STEP_SUMMARY"
+          # Keep the screen awake so the USB/ADB link does not drop mid-test.
+          "$ADB" -s "$TARGET" shell svc power stayon true 2>/dev/null || true
+          # v9.5.2 LIVENESS GATE: a listed / get-state=device tcpip entry can be a
+          #   stale ghost (adb caches dead LAN transports; seen when Wi-Fi is off).
+          #   Force a REAL shell round-trip; if the device cannot answer, SKIP
+          #   cleanly instead of letting AGP crash on an empty result set (the
+          #   Build #242 failure mode: transport drop -> install fail -> empty XML
+          #   -> NPE). Strengthens, weakens NO gate (HARD RULE 10).
+          MODEL=$(timeout 20 "$ADB" -s "$TARGET" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
+          if [ -z "$MODEL" ]; then
+            echo "::warning::Device $TARGET is listed but not answering shell (stale/ghost transport) - skipping device test (non-fatal). Ensure Wi-Fi is ON so $NET_SERIAL is a live link."
+            echo "- Result: SKIPPED (target unreachable / ghost adb entry)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          echo "- Device: \`${MODEL}\` ($TARGET, $MODE)" >> "$GITHUB_STEP_SUMMARY"
           echo "- Test class: \`$TEST_CLASS\`" >> "$GITHUB_STEP_SUMMARY"
 
           # 2. Run the instrumented test, filtered to the single umbra WARP class.
-          #    Uses the SAME assembled+rebranded extera-src tree (debug variant;
-          #    debug signing is used for instrumentation, release.keystore untouched).
+          #    ANDROID_SERIAL (exported above) pins AGP to exactly $TARGET.
           echo "::group::connectedDebugAndroidTest ($TEST_CLASS)"
           set +e
           timeout 20m ./gradlew :TMessagesProj:connectedDebugAndroidTest \
@@ -957,10 +993,10 @@ jobs:
           #    quota-blocked, so surface everything in the log).
           if [ "$RC" -eq 0 ]; then
             echo "- Result: ✅ PASS" >> "$GITHUB_STEP_SUMMARY"
-            echo "::notice::DEVICE TEST PASS — $TEST_CLASS green on $DEVICE_SERIAL."
+            echo "::notice::DEVICE TEST PASS — $TEST_CLASS green on $TARGET ($MODE)."
           else
             echo "- Result: ❌ FAIL (rc=$RC)" >> "$GITHUB_STEP_SUMMARY"
-            echo "::error::DEVICE TEST FAIL (rc=$RC) — $TEST_CLASS on $DEVICE_SERIAL."
+            echo "::error::DEVICE TEST FAIL (rc=$RC) — $TEST_CLASS on $TARGET ($MODE)."
             echo "=================== DEVICE TEST RESULTS (XML tail) ==================="
             find TMessagesProj/build/outputs/androidTest-results -name '*.xml' -exec cat {} \; 2>/dev/null | tail -200 || true
             echo "=================== END DEVICE TEST RESULTS ==================="
