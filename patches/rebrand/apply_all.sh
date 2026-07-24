@@ -69,6 +69,7 @@ for step in \
   119_warp_split_tunnel \
   120_warp_dns_bootstrap \
   121_warp_protect_contract \
+  122_warp_tunnel \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
