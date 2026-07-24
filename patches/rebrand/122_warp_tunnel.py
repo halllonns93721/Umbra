@@ -26,6 +26,16 @@ WHY
   VpnService.protect() on both transport sockets internally (byte-confirmed),
   so no app-level protect() is required.
 
+ABI NOTE (fix, Build #235 compile-fail root cause)
+  The runtime dependency is com.zaneschepke:amneziawg-android:2.3.7, NOT the
+  canonical amnezia-vpn/amneziawg-android. The zaneschepke fork's
+  org.amnezia.awg.backend.Tunnel interface declares TWO EXTRA abstract methods
+  that the canonical interface does not:
+      Boolean isIpv4ResolutionPreferred();
+      Boolean isMetered();
+  and its State enum is {DOWN, UP} (no TOGGLE). UmbraWarpTunnel therefore
+  implements all four abstract methods against the FORK ABI (ORIGIN-IS-TRUTH).
+
 Pure / hermetic (no networking, no Context) -> fully CI device-testable.
 Forward-only, idempotent, hard-asserted edit counts.
 
@@ -79,6 +89,11 @@ import org.amnezia.awg.backend.Tunnel;
  * reported by the backend through {@link #onStateChange(State)}. It has no
  * Android / VpnService / Context dependencies, so it is fully exercised in CI.
  *
+ * ABI: the runtime dependency is com.zaneschepke:amneziawg-android:2.3.7, whose
+ * Tunnel interface declares four abstract methods -- getName(),
+ * onStateChange(State), isIpv4ResolutionPreferred() and isMetered() -- and a
+ * State enum of {DOWN, UP} (no TOGGLE). All four are implemented here.
+ *
  * The live backend wiring (GoBackend.setState(this, State.UP, config)) plus the
  * VpnService manifest / consent flow and the settings toggle land in later
  * on-device Phase E slices. GoBackend calls VpnService.protect() on its own
@@ -116,6 +131,21 @@ public final class UmbraWarpTunnel implements Tunnel {
         if (l != null) {
             l.onUmbraWarpStateChange(newState);
         }
+    }
+
+    /**
+     * Prefer IPv4 host resolution: the Umbra WARP endpoint is an IPv4 literal
+     * (162.159.192.1), so IPv4 resolution is preferred.
+     */
+    @Override
+    public Boolean isIpv4ResolutionPreferred() {
+        return Boolean.TRUE;
+    }
+
+    /** The Umbra WARP tunnel is not treated as a metered transport. */
+    @Override
+    public Boolean isMetered() {
+        return Boolean.FALSE;
     }
 
     /** Last state reported by the backend; defaults to {@link State#DOWN}. */
@@ -169,6 +199,12 @@ NEW_TEST_METHODS = '''    // --- patch 122 (Phase E, slice E.1a): Tunnel impl + 
         final UmbraWarpTunnel tunnel = new UmbraWarpTunnel();
         assertEquals("getName() must return the Umbra WARP tunnel name",
                 name, tunnel.getName());
+
+        // Fork Tunnel ABI: IPv4 resolution preferred (endpoint is an IPv4 literal),
+        // tunnel is not metered.
+        assertTrue("prefers IPv4 resolution (WARP endpoint is IPv4)",
+                tunnel.isIpv4ResolutionPreferred());
+        assertTrue("tunnel is not metered", !tunnel.isMetered());
 
         // Backend reports state via onStateChange(); we track it. Default is DOWN.
         assertEquals("state defaults to DOWN before any change",
