@@ -61,6 +61,7 @@ for step in \
   111_awg_config_parse_test \
   112_warp_keygen \
   113_warp_key_repository \
+  114_warp_registration_client \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
