@@ -70,6 +70,7 @@ for step in \
   120_warp_dns_bootstrap \
   121_warp_protect_contract \
   122_warp_tunnel \
+  123_warp_engagement_policy \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
