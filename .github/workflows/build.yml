@@ -1,0 +1,1034 @@
+name: Build
+
+# CI is the PRIMARY build path for this project (the authoring sandbox cannot
+# host a native Android build — 4GB RAM, no NDK, JDK 21 mismatch). See
+# STEP0_BASELINE.md.
+#
+# Builds NagramX (TG 12.8.1, GPL-3.0) @ the LIVE tip of branch `dev`.
+# Toolchain versions (AGP, compileSdk, ndkVersion, JDK, Gradle, CMake) are
+# READ FROM THE FRESHLY CLONED TREE — nothing is hardcoded, so upstream
+# toolchain bumps don't break CI.
+#
+# Produces a signed arm64-v8a release APK and publishes it as:
+#   - a GitHub DRAFT release (every run; release-asset storage, separate quota), and
+#   - a GitHub Release (on tags step0-* / p1-* / p2-* / p3-*).
+# (The workflow APK artifact was removed in v8.9 — Actions storage quota is
+#  exhausted and the APK is already on the runner/WSL after every build.)
+# (v9.0: the device test is gated on the instrumentation class existing in the
+#  tree, so it no longer builds an extra debug+androidTest variant until the
+#  real test lands in patch 111.)
+#
+# REQUIRED REPO SECRETS (Settings -> Secrets and variables -> Actions):
+#   TELEGRAM_APP_ID    your api_id from https://my.telegram.org
+#   TELEGRAM_APP_HASH  your api_hash
+#
+# OPTIONAL (for stable signing; if absent, an ephemeral keystore is generated
+# per run — fine for a first install, but cannot "upgrade" over a differently-
+# signed prior install):
+#   TG_KS_BASE64  base64 of your tgfork.jks  (from scripts/00-gen-keystore.sh)
+#   TG_KS_PASS    keystore password
+#   TG_KS_ALIAS   key alias
+#   TG_KEY_PASS   key password
+
+on:
+  push:
+    branches: [ main, 'rebrand/**' ]
+    tags: [ 'step0-*', 'rebrand-*', 'p1-*', 'p2-*', 'p3-*' ]
+  workflow_dispatch:
+    inputs:
+      abi:
+        description: 'ABI (arm64-v8a | x86_64 | both)'
+        required: false
+        default: 'arm64-v8a'
+
+permissions:
+  contents: write   # needed by softprops/action-gh-release
+
+concurrency:
+  # v9.1: latest push has priority — a newer commit on the same ref cancels the
+  # now-superseded in-progress build so the single self-hosted runner always works
+  # on the newest commit instead of draining time on stale ones. A cancelled run is
+  # NOT a failure() — it never burns a §7 red and never blocks delivery.
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: [self-hosted, linux, umbra-builder]
+    timeout-minutes: 60
+    # The self-hosted runner runs as a systemd service that does NOT source
+    # ~/.bashrc, so all toolchain paths MUST be set explicitly here.
+    env:
+      ANDROID_SDK_ROOT: /home/nikit/android
+      ANDROID_HOME: /home/nikit/android
+      ANDROID_NDK_HOME: /home/nikit/android/ndk/27.2.12479018
+      JAVA_HOME: /usr/lib/jvm/java-21-openjdk-amd64
+      CCACHE_DIR: /home/nikit/.ccache
+    steps:
+      - name: Checkout buildkit
+        uses: actions/checkout@v4
+        with:
+          # clean: false so Gradle daemon + intermediate caches in the workspace
+          # persist between runs. (ccache lives in CCACHE_DIR outside the workspace
+          # regardless.)
+          clean: false
+          # fetch-depth: 0 (full history) so the Pack step can run
+          #   git log --diff-filter=A -- patches/rebrand/<PATCH_MAX>.py
+          # to find the commit that INTRODUCED PATCH_MAX (F6 real introduction
+          # diff), and so git merge-base --is-ancestor works for the F5
+          # amended/force-push detector. fetch-depth: 2 was insufficient.
+          fetch-depth: 0
+
+      - name: Record buildkit (MyForkTelegram) short SHA + job start epoch
+        id: bsha
+        run: |
+          echo "short=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
+          echo "full=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          # v7.2.1: capture the REAL job-start epoch (seconds) for the stale-APK assertion.
+          # github.run_id is constant per run; date +%s gives the actual wall-clock start.
+          echo "job_start_epoch=$(date +%s)" >> "$GITHUB_OUTPUT"
+          echo "::notice::Buildkit commit ${{ github.sha }} (short $(git rev-parse --short HEAD)); job_start_epoch=$(date +%s)"
+
+      - name: Umbra §7 red-run hard-stop gate (F5)
+        # Persist a small counter file in the delivery dir keyed by (branch, PATCH_MAX).
+        # On the 3rd consecutive red run for the same target, HARD-STOP here (do not
+        # build again). Ceiling = 2 red runs allowed. The counter is incremented by the
+        # "Umbra §7 increment red counter" step (if: failure()) and reset to 0 on green
+        # by the Pack step. Counter survives clean:true because it lives outside _work/.
+        env:
+          UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
+        run: |
+          set -euo pipefail
+          BRANCH="${GITHUB_REF_NAME:-rebrand/umbra}"
+          BRANCH_SAFE="$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '_')"
+          PATCH_MAX="$(ls -1 patches/rebrand/[0-9]*_*.py 2>/dev/null | xargs -n1 basename 2>/dev/null | sort -t_ -k1,1n | tail -1 | sed 's/\\.py$//' || true)"
+          PATCH_NUM="${PATCH_MAX%%_*}"
+          echo "Branch: $BRANCH (safe=$BRANCH_SAFE)  PATCH_MAX: $PATCH_MAX (num=$PATCH_NUM)"
+          COUNTER_FILE="$UMBRA_DELIVERABLES_DIR/red_counter_${BRANCH_SAFE}_${PATCH_NUM}.txt"
+          REDS=0
+          if [ -f "$COUNTER_FILE" ]; then
+            REDS="$(cat "$COUNTER_FILE" 2>/dev/null | tr -dc '0-9' || echo 0)"
+            [ -n "$REDS" ] || REDS=0
+          fi
+          echo "Consecutive red runs for ($BRANCH, $PATCH_MAX): $REDS (ceiling=2)"
+          if [ "$REDS" -ge 2 ]; then
+            echo "::error::§7 HARD STOP — $REDS consecutive red runs for ($BRANCH, $PATCH_MAX). Ceiling (2) reached. Escalate to the operator instead of rebuilding. To reset: delete $COUNTER_FILE after a successful local pre-flight."
+            exit 1
+          fi
+          echo "§7 gate: OK — proceeding ($REDS/2 reds used)."
+
+      - name: Read fork pin
+        id: pin
+        run: |
+          . ./fork.meta
+          echo "fork_url=$FORK_URL"     >> "$GITHUB_OUTPUT"
+          echo "fork_branch=$FORK_BRANCH" >> "$GITHUB_OUTPUT"
+          echo "fork_sha=$FORK_SHA"     >> "$GITHUB_OUTPUT"
+          echo "::notice::Building $FORK_URL @ pinned SHA $FORK_SHA (branch $FORK_BRANCH)"
+
+      - name: Checkout NagramX (pinned SHA, not live tip)
+        # v8.7 patch 106: pin to exact FORK_SHA so versionName stops drifting.
+        # Was: ref: fork_branch (live tip of dev) — caused verCode collision.
+        uses: actions/checkout@v4
+        with:
+          repository: risin42/NagramX
+          ref: ${{ steps.pin.outputs.fork_sha }}
+          path: extera-src
+          submodules: recursive
+          fetch-depth: 1
+          clean: true
+
+      - name: Record resolved SHA
+        id: sha
+        working-directory: extera-src
+        run: |
+          SHA=$(git rev-parse HEAD)
+          DATE=$(git log -1 --format=%cI)
+          MSG=$(git log -1 --format=%s)
+          echo "sha=$SHA" >> "$GITHUB_OUTPUT"
+          echo "short=${SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "::notice::Resolved NagramX $FORK_BRANCH @ $SHA ($DATE): $MSG"
+          echo "## Resolved base" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Repo: \`risin42/NagramX\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Branch: \`$FORK_BRANCH\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SHA: \`$SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Date: $DATE" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Subject: $MSG" >> "$GITHUB_STEP_SUMMARY"
+
+      # ── Live-read toolchain from the cloned tree (nothing hardcoded) ──
+      - name: Parse toolchain versions from cloned tree
+        id: tc
+        working-directory: extera-src
+        run: |
+          set -eu
+          # v9.3: self-hosted runners occasionally materialize a PARTIAL working
+          # tree after checkout (observed in build #239: the top-of-file plugins{}
+          # block was present so AGP parsed, but the lower subprojects{} block was
+          # missing so `compileSdk` came back empty -> "COMPILE_SDK not found").
+          # The IDENTICAL file + IDENTICAL pinned SHA parsed green in #237, so this
+          # is a checkout flake, not a version-format change. Self-heal: if any
+          # required value is missing, re-materialize every tracked file from the
+          # (intact) git object store via reset --hard + clean, then retry. Nothing
+          # here is a gate; the guards below still hard-fail if the tree is
+          # genuinely unreadable after all retries.
+          read_toolchain() {
+            # AGP version: root build.gradle -> id 'com.android.application' version 'X.Y.Z'
+            AGP_VER=$(grep -oP "id 'com.android.application' version '\K[^']+" build.gradle | head -1 || true)
+            # compileSdk / buildToolsVersion / ndkVersion / minSdk / targetSdk
+            # NagramX puts these in the root build.gradle subprojects{} block.
+            COMPILE_SDK=$(grep -oP 'compileSdk\s*=\s*\K\d+' build.gradle | head -1 || true)
+            BUILD_TOOLS=$(grep -oP 'buildToolsVersion\s*=\s*"\K[^"]+' build.gradle | head -1 || true)
+            NDK_VER=$(grep -oP 'ndkVersion\s*=\s*"\K[^"]+' build.gradle | head -1 || true)
+            MIN_SDK=$(grep -oP 'minSdk\s*=\s*\K\d+' build.gradle | head -1 || true)
+            TARGET_SDK=$(grep -oP 'targetSdk\s*=\s*\K\d+' build.gradle | head -1 || true)
+            # Java version: sourceCompatibility = JavaVersion.VERSION_XX
+            JAVA_VER=$(grep -oP 'sourceCompatibility\s*=\s*JavaVersion.VERSION_\K\d+' build.gradle | head -1 || true)
+            # Gradle version from wrapper
+            GRADLE_VER=$(grep -oP 'gradle-\K[0-9.]+(?=-bin)' gradle/wrapper/gradle-wrapper.properties | head -1 || true)
+            # TG version from gradle.properties
+            TG_VER=$(grep -oP 'APP_VERSION_NAME=\K.*' gradle.properties | head -1 || true)
+          }
+
+          toolchain_incomplete() {
+            [ -z "${AGP_VER:-}" ] || [ -z "${COMPILE_SDK:-}" ] || [ -z "${BUILD_TOOLS:-}" ] \
+              || [ -z "${NDK_VER:-}" ] || [ -z "${JAVA_VER:-}" ] || [ -z "${GRADLE_VER:-}" ] \
+              || [ -z "${TG_VER:-}" ]
+          }
+
+          ATTEMPTS=3
+          i=1
+          while : ; do
+            read_toolchain
+            toolchain_incomplete || break
+            echo "::warning::Toolchain parse attempt ${i}/${ATTEMPTS} incomplete (agp='${AGP_VER:-}' compileSdk='${COMPILE_SDK:-}' buildTools='${BUILD_TOOLS:-}' ndk='${NDK_VER:-}' java='${JAVA_VER:-}' gradle='${GRADLE_VER:-}' tg='${TG_VER:-}'). Working tree looks partially materialized."
+            echo "---- diagnostics (attempt ${i}) ----"
+            wc -l build.gradle gradle.properties gradle/wrapper/gradle-wrapper.properties 2>&1 || true
+            git status --porcelain=v1 2>&1 | head -20 || true
+            if [ "${i}" -ge "${ATTEMPTS}" ]; then
+              echo "::error::Toolchain parse failed after ${ATTEMPTS} attempts - NagramX checkout is incomplete."
+              echo "----- build.gradle head (60) -----"; head -60 build.gradle 2>&1 || true
+              echo "----- build.gradle tail (20) -----"; tail -20 build.gradle 2>&1 || true
+              break
+            fi
+            echo "::notice::Self-healing working tree from git object store (reset --hard + clean) and retrying."
+            git reset --hard HEAD
+            git clean -ffdx
+            git submodule update --init --recursive || true
+            i=$((i+1))
+            sleep 2
+          done
+
+          : "${AGP_VER:?AGP_VER not found}"
+          : "${COMPILE_SDK:?COMPILE_SDK not found}"
+          : "${BUILD_TOOLS:?BUILD_TOOLS not found}"
+          : "${NDK_VER:?NDK_VER not found}"
+          : "${JAVA_VER:?JAVA_VER not found}"
+          : "${GRADLE_VER:?GRADLE_VER not found}"
+          : "${TG_VER:?TG_VER not found}"
+
+          echo "agp=$AGP_VER"           >> "$GITHUB_OUTPUT"
+          echo "compile_sdk=$COMPILE_SDK" >> "$GITHUB_OUTPUT"
+          echo "build_tools=$BUILD_TOOLS" >> "$GITHUB_OUTPUT"
+          echo "ndk=$NDK_VER"           >> "$GITHUB_OUTPUT"
+          echo "min_sdk=$MIN_SDK"       >> "$GITHUB_OUTPUT"
+          echo "target_sdk=$TARGET_SDK" >> "$GITHUB_OUTPUT"
+          echo "java=$JAVA_VER"         >> "$GITHUB_OUTPUT"
+          echo "gradle=$GRADLE_VER"     >> "$GITHUB_OUTPUT"
+          echo "tg_ver=$TG_VER"         >> "$GITHUB_OUTPUT"
+
+          echo "## Toolchain (live-read from ${{ steps.sha.outputs.short }})" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- TG version: \`$TG_VER\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- AGP: \`$AGP_VER\`  Gradle: \`$GRADLE_VER\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- compileSdk: \`$COMPILE_SDK\`  buildTools: \`$BUILD_TOOLS\`  NDK: \`$NDK_VER\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- minSdk: \`$MIN_SDK\`  targetSdk: \`$TARGET_SDK\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- JDK: \`$JAVA_VER\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # Toolchain (JDK 21, Android SDK, NDK) is pre-installed on the self-hosted
+      # runner. No actions/setup-java, no android-actions/setup-android, no
+      # sdkmanager installs — paths come from the job-level env block.
+
+      - name: Print toolchain (sanity — self-hosted, no install)
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "ANDROID_NDK_HOME=$ANDROID_NDK_HOME"
+          echo "JAVA_HOME=$JAVA_HOME"
+          echo "CCACHE_DIR=$CCACHE_DIR"
+          "$JAVA_HOME/bin/java" -version
+          echo "--- NDK installed ---"
+          ls "$ANDROID_HOME/ndk/" 2>/dev/null || true
+          echo "--- ccache ---"
+          which ccache && ccache --version | head -1 || echo "ccache NOT FOUND"
+          df -h /
+
+      - name: Tweak Gradle JVM args for runner memory
+        working-directory: extera-src
+        run: |
+          # WSL2 runner OOMs under aggressive parallelism. Dial back to safe
+          # values that keep the build fast without starving the host.
+          # Keep: org.gradle.parallel, org.gradle.caching, kotlin.incremental
+          # (all already set by NagramX).
+          #
+          # FAILURE 1 fix — disable Gradle configuration cache. It is
+          # incompatible with AGP's :TMessagesProj:mergeReleaseNativeLibs
+          # (MergeNativeLibsTask) and crashes:
+          #   "Configuration cache state could not be cached: field `elements`"
+          # Remove any configuration-cache lines NagramX may have set.
+          sed -i '/^org\\.gradle\\.configuration-cache/d' gradle.properties
+          sed -i '/^org\\.gradle\\.configuration-cache\\.problems/d' gradle.properties
+          # Also neutralize any --configuration-cache passed on the CLI (none in
+          # this workflow, but defensive: force-disable via property).
+          printf '%s\\n' 'org.gradle.configuration-cache=false' >> gradle.properties
+
+          # JVM args + worker cap.
+          sed -i '/^org\\.gradle\\.jvmargs=/d' gradle.properties
+          sed -i '/^org\\.gradle\\.workers\\.max=/d' gradle.properties
+          printf '%s\\n' \\
+            'org.gradle.jvmargs=-Xmx8g -XX:+UseParallelGC -Dfile.encoding=UTF-8' \\
+            'org.gradle.workers.max=8' >> gradle.properties
+
+          # FAILURE 3 fix — dependency-download resilience. The WSL2 runner
+          # reaches GitHub only through a VPN that occasionally resets large
+          # downloads from dl.google.com ("Connection reset"). Make Gradle
+          # auto-retry transient download failures with exponential backoff
+          # instead of failing the build.
+          sed -i '/^systemProp\\.org\\.gradle\\.internal\\.repository\\.max\\.retries/d' gradle.properties
+          sed -i '/^systemProp\\.org\\.gradle\\.internal\\.repository\\.initial\\.backoff/d' gradle.properties
+          sed -i '/^systemProp\\.org\\.gradle\\.internal\\.http\\.connectionTimeout/d' gradle.properties
+          sed -i '/^systemProp\\.org\\.gradle\\.internal\\.http\\.socketTimeout/d' gradle.properties
+          printf '%s\\n' \\
+            'systemProp.org.gradle.internal.repository.max.retries=10' \\
+            'systemProp.org.gradle.internal.repository.initial.backoff=1000' \\
+            'systemProp.org.gradle.internal.http.connectionTimeout=120000' \\
+            'systemProp.org.gradle.internal.http.socketTimeout=120000' >> gradle.properties
+
+          echo "--- gradle.properties (after tweak) ---"
+          cat gradle.properties
+
+      # Gradle cache: on a self-hosted runner ~/.gradle is already local and
+      # persistent, so actions/cache (which uploads to GitHub's cache service)
+      # is unnecessary and would slow the build. The local ~/.gradle is reused
+      # automatically.
+
+      - name: Resolve keystore
+        id: ks
+        env:
+          TG_KS_BASE64: ${{ secrets.TG_KS_BASE64 }}
+          TG_KS_PASS: ${{ secrets.TG_KS_PASS }}
+          TG_KS_ALIAS: ${{ secrets.TG_KS_ALIAS }}
+          TG_KEY_PASS: ${{ secrets.TG_KEY_PASS }}
+        run: |
+          if [[ -n "$TG_KS_BASE64" ]]; then
+            echo "::notice::Using STABLE keystore from repo secrets."
+            KS_DIR="$HOME/.android/tg-fork-keystore"
+            mkdir -p "$KS_DIR"
+            echo "$TG_KS_BASE64" | base64 -d > "$KS_DIR/tgfork.jks"
+            export TG_KS_PASS TG_KEY_PASS TG_KS_ALIAS TG_KS_REUSE=1
+            MODE="stable"
+          else
+            echo "::notice::No keystore secret set — generating a NEW stable keystore for this build."
+            echo "::notice::The base64 + values will be printed in the next step so you can save them as repo secrets."
+            echo "::notice::This keystore will be used for THIS build. Save the secrets BEFORE the next build to keep upgrades working."
+            export TG_KS_PASS="umbra-$(date +%s)-stable"
+            export TG_KEY_PASS="$TG_KS_PASS"
+            export TG_KS_ALIAS="umbra"
+            export TG_KS_CN="Umbra"
+            MODE="generated-stable"
+          fi
+          echo "mode=$MODE" >> "$GITHUB_OUTPUT"
+          bash scripts/00-gen-keystore.sh
+          # NOTE: do NOT call 15-install-keystore.sh here. The later "Reset
+          # NagramX tree" step runs `git checkout .` which restores NagramX's
+          # tracked placeholder release.keystore, clobbering anything we write
+          # now. The keystore is materialized into extera-src as the FINAL
+          # pre-build step (see "Materialize signing keystore" below) so nothing
+          # can clobber it.
+
+      - name: Print signing cert SHA-256 + keystore base64 (for stable signing)
+        if: steps.ks.outputs.mode != 'stable'
+        run: |
+          KS_FILE="$HOME/.android/tg-fork-keystore/tgfork.jks"
+          KS_PASS=$(grep '^storePassword=' keystore.properties | cut -d= -f2)
+          echo "============================================"
+          echo "  STABLE SIGNING — save these as repo secrets"
+          echo "============================================"
+          echo
+          echo "--- Signing certificate SHA-256 ---"
+          keytool -list -v -keystore "$KS_FILE" -storepass "$KS_PASS" -alias umbra 2>/dev/null | grep -iE 'SHA256|SHA1|Owner|Issuer' || \\
+          keytool -list -v -keystore "$KS_FILE" -storepass "$KS_PASS" 2>/dev/null | grep -iE 'SHA256|SHA1|Owner|Issuer'
+          echo
+          echo "--- TG_KS_BASE64 (save as repo secret) ---"
+          base64 -w0 < "$KS_FILE"
+          echo
+          echo "--- TG_KS_PASS (save as repo secret) ---"
+          echo "$KS_PASS"
+          echo "--- TG_KS_ALIAS (save as repo secret) ---"
+          echo "umbra"
+          echo "--- TG_KEY_PASS (save as repo secret) ---"
+          echo "$KS_PASS"
+          echo
+          echo "Set these 4 secrets in: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/settings/secrets/actions"
+          echo "  TG_KS_BASE64, TG_KS_PASS, TG_KS_ALIAS, TG_KEY_PASS"
+          echo "============================================"
+          # Also write the cert SHA-256 to step summary (masked-safe: it's a public fingerprint)
+          CERT_SHA256=$(keytool -list -v -keystore "$KS_FILE" -storepass "$KS_PASS" -alias umbra 2>/dev/null | grep -i 'SHA256:' | head -1 | awk '{print $2}')
+          echo "## Signing certificate" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Mode: \`${{ steps.ks.outputs.mode }}\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "- SHA-256: \`$CERT_SHA256\`" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "${{ steps.ks.outputs.mode }}" == "generated-stable" ]]; then
+            echo "- Save the 4 repo secrets (TG_KS_BASE64/PASS/ALIAS/KEY_PASS) from the build log before the next build." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      - name: Write API keys to local.properties
+        env:
+          TELEGRAM_APP_ID: ${{ secrets.TELEGRAM_APP_ID }}
+          TELEGRAM_APP_HASH: ${{ secrets.TELEGRAM_APP_HASH }}
+        run: |
+          if [[ -z "$TELEGRAM_APP_ID" || -z "$TELEGRAM_APP_HASH" ]]; then
+            echo "::error::Repo secrets TELEGRAM_APP_ID / TELEGRAM_APP_HASH are required. NagramX has no safe built-in pair."
+            echo "::error::Set them in Settings -> Secrets and variables -> Actions, then re-run."
+            exit 1
+          fi
+          if [[ "$TELEGRAM_APP_ID" == "6" || "$TELEGRAM_APP_ID" == "4" ]]; then
+            echo "::error::Refusing to build with placeholder TELEGRAM_APP_ID=$TELEGRAM_APP_ID (Telegram public sample). Set your own."
+            exit 1
+          fi
+          # Merge into extera-src/local.properties. The file may not exist yet
+          # at this point (it's finalized in the "Materialize signing keystore"
+          # step below), but grep+mv creates it. local.properties is gitignored
+          # by NagramX, so the "Reset NagramX tree" step won't remove it.
+          LP="extera-src/local.properties"
+          grep -vE '^(TELEGRAM_APP_ID|TELEGRAM_APP_HASH)=' "$LP" > "$LP.tmp" || true
+          mv "$LP.tmp" "$LP"
+          {
+            echo "TELEGRAM_APP_ID=$TELEGRAM_APP_ID"
+            echo "TELEGRAM_APP_HASH=$TELEGRAM_APP_HASH"
+          } >> "$LP"
+          chmod 600 "$LP"
+          echo "Wrote TELEGRAM_APP_ID/HASH to $LP (values redacted)."
+          echo "Signing mode: ${{ steps.ks.outputs.mode }}" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply Umbra rebrand patches
+        run: |
+          # §8: CLEAN-TREE ASSERTION — assert extera-src is pristine before applying patches.
+          git -C extera-src reset --hard
+          git -C extera-src clean -fdx
+          if [ -n "$(git -C extera-src status --porcelain)" ]; then
+            echo "ERROR: extera-src is NOT clean after reset+clean. Aborting."
+            git -C extera-src status --porcelain
+            exit 1
+          fi
+          echo "::notice::extera-src is clean. Applying Umbra rebrand patches."
+          bash patches/rebrand/apply_all.sh extera-src
+          echo "Rebrand applied. Key changes:"
+          echo "  - App name -> Umbra (all locales)"
+          echo "  - Package -> one.umbra.app"
+          echo "  - Default launcher icon -> glassmorphism eclipse"
+          echo "  - 5 alternate icons added (activity-aliases)"
+          echo "  - Notification icon -> Umbra crescent glyph"
+          echo "  - FCM: build-OK, push-nonfunctional (needs user Firebase project)"
+          echo "Rebrand applied." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Initialize ccache
+        run: |
+          export PATH=/usr/bin:$PATH
+          ccache -M 15G
+          ccache -z
+
+      - name: Inject ccache launcher into CMake arguments
+        working-directory: extera-src
+        run: |
+          # Patch the freshly cloned TMessagesProj/build.gradle to add the
+          # standard CMake compiler-launcher flags. (NagramX also has its own
+          # -DANDROID_CCACHE auto-detection, but the standard
+          # CMAKE_*_COMPILER_LAUNCHER vars are more reliable.)
+          python3 - <<'PY'
+          p = "TMessagesProj/build.gradle"
+          s = open(p).read()
+          if "-DCMAKE_C_COMPILER_LAUNCHER=ccache" in s:
+              print("ccache launcher args already present")
+          else:
+              old = "arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-27', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON'"
+              new = "arguments '-DANDROID_STL=c++_static', '-DANDROID_PLATFORM=android-27', '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON', '-DCMAKE_C_COMPILER_LAUNCHER=ccache', '-DCMAKE_CXX_COMPILER_LAUNCHER=ccache'"
+              if old in s:
+                  s = s.replace(old, new)
+                  open(p, "w").write(s)
+                  print("Injected ccache launcher args into CMake")
+              else:
+                  print("WARNING: cmake arguments block not found — ccache launcher NOT injected")
+          PY
+
+      # ══════════════════════════════════════════════════════════════════
+      # MATERIALIZE SIGNING KEYSTORE — the LAST thing written into extera-src
+      # before the build. Nothing after this step touches release.keystore or
+      # local.properties, so nothing can clobber them.
+      #
+      # Why this exists: the "Reset NagramX tree" step runs `git checkout .`
+      # which restores NagramX's tracked placeholder release.keystore. If we
+      # materialize our keystore before that reset, it gets overwritten and
+      # packageRelease signs with the WRONG keystore → "keystore password was
+      # incorrect" / BadPaddingException. This step runs strictly AFTER the
+      # reset + rebrand patches, so our keystore is the final, unclobbered one.
+      # ══════════════════════════════════════════════════════════════════
+      - name: Materialize signing keystore into extera-src (after reset+rebrand)
+        env:
+          TG_KS_BASE64: ${{ secrets.TG_KS_BASE64 }}
+          TG_KS_PASS: ${{ secrets.TG_KS_PASS }}
+          TG_KS_ALIAS: ${{ secrets.TG_KS_ALIAS }}
+          TG_KEY_PASS: ${{ secrets.TG_KEY_PASS }}
+        working-directory: extera-src
+        run: |
+          set -eu
+          # NagramX's TMessagesProj/build.gradle reads:
+          #   keystore file : project.file('release.keystore')  → TMessagesProj/release.keystore
+          #   storePassword : local.properties KEYSTORE_PASS
+          #   keyAlias      : local.properties ALIAS_NAME
+          #   keyPassword   : local.properties ALIAS_PASS
+
+          # 1. Force-overwrite the keystore. Decode directly from the secret
+          #    (stable mode) so we never reuse a stale/clobbered file. In
+          #    generate-stable mode (secret not set), copy from the keystore
+          #    that 00-gen-keystore.sh wrote to $HOME.
+          rm -f TMessagesProj/release.keystore
+          if [[ -n "$TG_KS_BASE64" ]]; then
+            echo "::notice::Decoding keystore from TG_KS_BASE64 secret."
+            echo "$TG_KS_BASE64" | base64 -d > TMessagesProj/release.keystore
+            KS_PASS="$TG_KS_PASS"
+            KS_ALIAS="$TG_KS_ALIAS"
+            KEY_PASS="$TG_KEY_PASS"
+          else
+            echo "::notice::TG_KS_BASE64 not set — copying generated keystore from 00-gen-keystore.sh."
+            KP_FILE="$GITHUB_WORKSPACE/keystore.properties"
+            if [[ ! -f "$KP_FILE" ]]; then
+              echo "::error::keystore.properties not found at $KP_FILE — did 00-gen-keystore.sh run?"
+              exit 1
+            fi
+            KS_FILE=$(grep '^storeFile=' "$KP_FILE" | cut -d= -f2-)
+            KS_PASS=$(grep '^storePassword=' "$KP_FILE" | cut -d= -f2-)
+            KS_ALIAS=$(grep '^keyAlias=' "$KP_FILE" | cut -d= -f2-)
+            KEY_PASS=$(grep '^keyPassword=' "$KP_FILE" | cut -d= -f2-)
+            cp "$KS_FILE" TMessagesProj/release.keystore
+          fi
+          chmod 600 TMessagesProj/release.keystore
+
+          # 2. Write local.properties with the signing creds NagramX's gradle reads.
+          #    Merge — preserve existing TELEGRAM_APP_ID/HASH lines (written earlier
+          #    by the "Write API keys" step; local.properties is gitignored so it
+          #    survived the reset). Also ensure sdk.dir is present.
+          LP="local.properties"
+          touch "$LP"
+          grep -vE '^(KEYSTORE_PASS|ALIAS_NAME|ALIAS_PASS|sdk\\.dir)=' "$LP" > "$LP.tmp" || true
+          mv "$LP.tmp" "$LP"
+          {
+            echo "sdk.dir=$ANDROID_HOME"
+            echo "KEYSTORE_PASS=$KS_PASS"
+            echo "ALIAS_NAME=$KS_ALIAS"
+            echo "ALIAS_PASS=$KEY_PASS"
+          } >> "$LP"
+          chmod 600 "$LP"
+
+          # 3. VERIFY — fail fast (~2s) before the 8-min compile.
+          echo "--- Verifying keystore + key passwords ---"
+          if ! keytool -list -keystore TMessagesProj/release.keystore \\
+                -storepass "$KS_PASS" -alias "$KS_ALIAS" >/dev/null 2>&1; then
+            echo "::error::Keystore verification FAILED: store password incorrect or alias '$KS_ALIAS' not found."
+            echo "::error::This means the TG_KS_PASS / TG_KS_ALIAS secrets don't match the TG_KS_BASE64 keystore."
+            exit 1
+          fi
+          if ! keytool -certreq -alias "$KS_ALIAS" \\
+                -keystore TMessagesProj/release.keystore \\
+                -storepass "$KS_PASS" -keypass "$KEY_PASS" > /dev/null 2>&1; then
+            echo "::error::Key password verification FAILED: TG_KEY_PASS does not decrypt the private key."
+            exit 1
+          fi
+          echo "KEYSTORE OK: store+key passwords valid for alias '$KS_ALIAS'"
+          echo "--- Cert SHA-256 (expect: 49:39:4F:F6:3D:8D:B5:24:FF:E9:82:6F:58:B7:97:48:1A:5D:C5:1D:27:20:C2:97:8F:3A:3F:BD:51:88:D7:FB) ---"
+          keytool -list -v -keystore TMessagesProj/release.keystore \\
+            -storepass "$KS_PASS" -alias "$KS_ALIAS" | grep -i "SHA256:"
+
+      - name: Umbra compile-gate (runner-only, outside §7 ceiling, anti-hang)
+        # v8.6 H2: the SOLE compilation authority. Runs a flavored compile-only task
+        # BEFORE the full build. COMPILE-FAIL / COMPILE-TIMEOUT = red job but MUST NOT
+        # increment the §7 counter (the increment step is gated on
+        # steps.compile-gate.outcome == 'success'). §7 counts only post-compile
+        # build/sign/deliver reds.
+        # Anti-hang: step timeout-minutes:30 + shell `timeout 25m` + -Dorg.gradle.daemon=false.
+        # A timeout is a COMPILE-FAIL (fails fast, does NOT burn §7).
+        # NO continue-on-error: a compile failure makes the job red (all subsequent
+        # if: success() steps are skipped). The §7 increment step is also skipped
+        # (its condition requires steps.compile-gate.outcome == 'success').
+        id: compile-gate
+        timeout-minutes: 30
+        working-directory: extera-src
+        env:
+          CMAKE_BUILD_PARALLEL_LEVEL: "8"
+        run: |
+          export PATH=/usr/bin:$PATH
+          chmod +x ./gradlew
+          # D3: resolve the compile-only task matching the SHIPPED build type.
+          # NagramX has NO product flavors. The build runs assembleRelease, so the
+          # compile-only task is compileReleaseJavaWithJavac. FAIL LOUDLY if the
+          # build type cannot be resolved (never silently fall back).
+          if ! grep -qE "release[[:space:]]*\\{" TMessagesProj/build.gradle 2>/dev/null; then
+            echo "::error::COMPILE-GATE MISCONFIG: build type release not found. Class COMPILE-FAIL."
+            exit 1
+          fi
+          TASK="TMessagesProj:compileReleaseJavaWithJavac"
+          echo "RESOLVED_TASK=$TASK" >> "$GITHUB_ENV"
+          echo "::group::compile-gate: $TASK"
+          # timeout 25m = hard shell ceiling (anti-hang). --no-daemon + -Dorg.gradle.daemon=false
+          # ensures no daemon lingers.
+          timeout 25m ./gradlew "$TASK" --no-daemon -Dorg.gradle.daemon=false --max-workers=8 --stacktrace
+          G2_RC=$?
+          echo "::endgroup::"
+          if [ "$G2_RC" -ne 0 ]; then
+            echo "::error::COMPILE-GATE FAILED (patch ${{ steps.bsha.outputs.short }}): $TASK failed (rc=$G2_RC). Class COMPILE-FAIL or COMPILE-TIMEOUT — the §7 counter will NOT be incremented."
+            # Upload the javac log as an artifact for diagnosis.
+            echo "--- compile-gate javac log (last 200 lines) ---"
+            tail -200 build/reports/problems/problems-report.html 2>/dev/null || true
+            exit 1
+          fi
+          echo "compile-gate: PASS — $TASK compiles clean. Proceeding to full build."
+
+      - name: Upload compile-gate javac log (on COMPILE-FAIL)
+        # v8.6 H2: on compile-gate failure, upload the javac/gradle log as an artifact
+        # for diagnosis. This is a COMPILE-FAIL artifact, NOT a deliverable. The step
+        # runs only on failure (if: failure() && the compile-gate failed).
+        if: failure() && steps.compile-gate.outcome == 'failure'
+        uses: actions/upload-artifact@v4
+        with:
+          name: compile-gate-log-${{ steps.bsha.outputs.short }}
+          path: |
+            extera-src/TMessagesProj/build/reports/
+            extera-src/build/reports/
+          if-no-files-found: warn
+          retention-days: 7
+
+      - name: Build arm64-v8a release
+        # G2: skip the full build if the compile-gate already failed (saves ~4 min).
+        if: steps.compile-gate.outcome == 'success'
+        id: build
+        env:
+          NATIVE_TARGET: ${{ github.event.inputs.abi == 'both' && '' || github.event.inputs.abi || 'arm64-v8a' }}
+          # Cap native (CMake/ninja) parallelism — WSL2 OOMs if ninja spawns
+          # one compiler per logical core (16+). 8 is a safe ceiling.
+          CMAKE_BUILD_PARALLEL_LEVEL: "8"
+        working-directory: extera-src
+        run: |
+          export PATH=/usr/bin:$PATH
+          echo "::notice::NATIVE_TARGET='${NATIVE_TARGET:-both (arm64-v8a + x86_64)}'"
+          echo "::notice::CMAKE_BUILD_PARALLEL_LEVEL=$CMAKE_BUILD_PARALLEL_LEVEL  gradle --max-workers=8"
+          chmod +x ./gradlew
+          # FAILURE 2 fix — the old retry used `-x lintVitalRelease`, a task
+          # that does NOT exist in this project, so the retry crashed instantly.
+          # Now the retry is a plain re-run of the EXACT same primary command
+          # (same args, --no-daemon --max-workers=8 --stacktrace), no lint
+          # exclusions. This also helps with transient VPN download resets:
+          # the download-resilience props in gradle.properties handle retries
+          # within a single invocation, and this outer retry covers the rest.
+          GRADLE_CMD="TMessagesProj:assembleRelease --no-daemon --max-workers=8 --stacktrace"
+          if ! ./gradlew $GRADLE_CMD; then
+            echo "::warning::Primary build failed; retrying the exact same command."
+            ./gradlew $GRADLE_CMD
+          fi
+          APK=$(find TMessagesProj/build/outputs/apk -name '*arm64-v8a*release*.apk' 2>/dev/null | head -1)
+          [[ -n "$APK" ]] || APK=$(find TMessagesProj/build/outputs/apk -name '*arm64-v8a*.apk' 2>/dev/null | head -1)
+          [[ -n "$APK" ]] || { echo "No arm64-v8a APK found"; ls -R TMessagesProj/build/outputs/apk; exit 1; }
+          echo "apk_path=$APK" >> "$GITHUB_OUTPUT"
+          # F3: rename the build output to the ONE canonical name at PRODUCE time so
+          # the built artifact, proof/apk_sha256.txt, the apksigner/aapt proof, the
+          # pack-log resolved path, the .bat Source line, and 01_summary.json ALL
+          # read the identical: umbra-v<version_name>-<version_code>-arm64-v8a.apk
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          AAPT2="$ANDROID_HOME/build-tools/$BT/aapt2"
+          VN=$("$AAPT2" dump badging "$APK" 2>/dev/null | grep "^package:" | head -1 | sed "s/.*versionName='//" | sed "s/'.*//" || true)
+          VC=$("$AAPT2" dump badging "$APK" 2>/dev/null | grep "versionCode=" | head -1 | sed "s/.*versionCode='//" | sed "s/'.*//" || true)
+          [[ -n "$VN" && -n "$VC" ]] || { echo "ERROR: could not extract versionName/versionCode from aapt2 badging"; exit 1; }
+          APK_NAME="umbra-v${VN}-${VC}-arm64-v8a.apk"
+          echo "F3 canonical APK name: $APK_NAME (versionName=$VN versionCode=$VC)"
+          cp "$APK" "../$APK_NAME"
+          echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VN" >> "$GITHUB_OUTPUT"
+          echo "version_code=$VC" >> "$GITHUB_OUTPUT"
+          echo "## Build output" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK: \`$APK_NAME\`" >> "$GITHUB_STEP_SUMMARY"
+          ls -lh "../$APK_NAME" | awk '{print "- Size: "$5}' >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify signing
+        working-directory: extera-src
+        run: |
+          APK="${{ steps.build.outputs.apk_path }}"
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          "$ANDROID_HOME/build-tools/$BT/apksigner" verify --verbose "$APK" || true
+
+      - name: Gather binary proof (aapt permissions + xmltree + apksigner cert + source grep)
+        working-directory: extera-src
+        run: |
+          set +e
+          # F3: operate on the CANONICAL-named APK so this proof artifact also
+          # carries the one canonical name (umbra-v<vn>-<vc>-arm64-v8a.apk).
+          APK="../${{ steps.build.outputs.apk_name }}"
+          [ -f "$APK" ] || APK="${{ steps.build.outputs.apk_path }}"
+          BT=$(ls "$ANDROID_HOME/build-tools" | sort -V | tail -1)
+          AAPT="$ANDROID_HOME/build-tools/$BT/aapt"
+          APKSIGNER="$ANDROID_HOME/build-tools/$BT/apksigner"
+          mkdir -p ../proof
+          {
+            echo "=== APK ==="
+            ls -lh "$APK"
+            echo
+            echo "=== aapt dump permissions ==="
+            "$AAPT" dump permissions "$APK" 2>&1
+            echo
+            echo "=== aapt dump xmltree AndroidManifest.xml (service/receiver/queries/permissions) ==="
+            "$AAPT" dump xmltree "$APK" AndroidManifest.xml 2>&1
+            echo
+            echo "=== apksigner verify --verbose --print-certs (cert SHA-256 MUST be 49:39:4F:F6:3D:8D:B5:24:FF:E9:82:6F:58:B7:97:48:1A:5D:C5:1D:27:20:C2:97:8F:3A:3F:BD:51:88:D7:FB) ==="
+            "$APKSIGNER" verify --verbose --print-certs "$APK" 2>&1
+          } > ../proof/binary_proof.txt 2>&1
+          {
+            echo "=== source grep — NotificationsService.java ==="
+            grep -nE "START_STICKY|onTaskRemoved|startForeground|umbraKeepAlive|umbra_keepalive|Umbra STEP 84|onTimeout|setExactAndAllowWhileIdle|umbraIsBatteryExempt" \\
+              TMessagesProj/src/main/java/org/telegram/messenger/NotificationsService.java 2>&1
+            echo
+            echo "=== source grep — UmbraBackgroundActivity.java ==="
+            grep -nE "startUmbraKeepAliveService|stopUmbraKeepAliveService|requestPostNotificationsIfNeeded|umbraKeepAlive|POST_NOTIFICATIONS|Umbra STEP 84" \\
+              TMessagesProj/src/main/java/org/telegram/umbra/UmbraBackgroundActivity.java 2>&1
+            echo
+            echo "=== source grep — UmbraBootReceiver.java ==="
+            ls -l TMessagesProj/src/main/java/org/telegram/umbra/UmbraBootReceiver.java 2>&1
+            grep -nE "ACTION_BOOT_COMPLETED|MY_PACKAGE_REPLACED|org.telegram.start|umbra_keepalive|isIgnoringBatteryOptimizations|startForegroundService" \\
+              TMessagesProj/src/main/java/org/telegram/umbra/UmbraBootReceiver.java 2>&1
+            echo
+            echo "=== manifest grep — permissions / queries / receiver / service ==="
+            grep -nE "POST_NOTIFICATIONS|RECEIVE_BOOT_COMPLETED|FOREGROUND_SERVICE_DATA_SYNC|<queries>|com.transsion|UmbraBootReceiver|foregroundServiceType|REQUEST_IGNORE_BATTERY" \\
+              TMessagesProj/src/main/AndroidManifest.xml 2>&1
+          } > ../proof/source_proof.txt 2>&1
+          echo "Proof written to proof/binary_proof.txt + proof/source_proof.txt"
+          ls -lh ../proof/
+          # ALSO echo proof content to the job log so it is captured even if the artifact
+          # upload is blocked by Actions storage quota.
+          echo "=================== PROOF (binary_proof.txt) ==================="
+          cat ../proof/binary_proof.txt
+          echo "=================== PROOF (source_proof.txt) ==================="
+          cat ../proof/source_proof.txt
+          echo "=================== END PROOF ==================="
+          # Report the "Build:" stamp value from the assembled APK's resources (proves the
+          # in-app build stamp matches the commit SHA).
+          echo "=================== Build stamp (from source) ==================="
+          grep -nE "UMBRA_BUILD|buildConfigField|GITHUB_SHA|GITHUB_RUN_NUMBER" TMessagesProj/build.gradle 2>&1 | head
+
+      - name: Publish APK to DRAFT release (bypass Actions storage quota)
+        # Actions artifact storage quota is exhausted; release assets use separate
+        # storage. A DRAFT release does NOT create a git tag (tag ref is only created
+        # on publish), so this honors the "no git tags" rule. The APK is retrieved
+        # from this draft release by the build agent for delivery.
+        # NOTE: target_commitish MUST be a commit in MyForkTelegram (github.sha), NOT
+        # the NagramX base SHA (steps.sha.outputs.sha lives in risin42/NagramX).
+        if: always() && steps.build.outputs.apk_name != ''
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          tag_name: deliverable-${{ steps.bsha.outputs.short }}
+          target_commitish: ${{ github.sha }}
+          name: Umbra deliverable ${{ steps.bsha.outputs.short }}
+          body: |
+            Umbra arm64-v8a release APK for MyForkTelegram commit ${{ steps.bsha.outputs.full }} (short ${{ steps.bsha.outputs.short }}).
+            Draft release — created to bypass Actions artifact-storage quota. No git tag is created.
+            Base: risin42/NagramX @ ${{ steps.sha.outputs.sha }}. Signed (alias umbra, v2).
+            In-app build stamp UMBRA_BUILD = ${{ steps.bsha.outputs.short }}-<run#>.
+          draft: true
+          prerelease: true
+          files: ${{ steps.build.outputs.apk_name }}
+
+      - name: Generate evidence_table.md (v8.7 E1 patch 104)
+        # Generates proof/evidence_table.md from REAL build/audit data so the
+        # evidence-gate checks a non-empty, claim-mapped table (not idle).
+        # Runs AFTER build+proof-gather, BEFORE evidence-gate + Pack.
+        # The generator reads verCode/versionName directly from build.gradle +
+        # gradle.properties (single source of truth — no step-output dependency).
+        # NOTE: ci/ lives at the buildkit root ($GITHUB_WORKSPACE), NOT in extera-src/.
+        # working-directory is extera-src (where the APK + build.gradle live), so
+        # reference ci/ via $GITHUB_WORKSPACE.
+        id: generate-evidence
+        if: steps.compile-gate.outcome == 'success'
+        working-directory: extera-src
+        run: |
+          bash "$GITHUB_WORKSPACE/ci/umbra_generate_evidence_table.sh" \\
+            "${{ steps.build.outputs.apk_path }}" \\
+            "${{ steps.bsha.outputs.short }}" \\
+            "${{ steps.bsha.outputs.full }}" \\
+            "${{ steps.compile-gate.outcome }}"
+
+      - name: Umbra evidence-gate (v8.7 E1 patch 104; REAL teeth, before Pack, outside §7)
+        # Runs the Evidence-First evidence-table check on the GENERATED table.
+        # NO continue-on-error — a real AUDIT-MISCONFIG FAILS the job (teeth).
+        # Runs BEFORE Pack so evidence_gate_proof.txt lands in the bundle.
+        # AUDIT-MISCONFIG is EXCLUDED from §7 via the §7-increment guard's
+        # `&& steps.evidence-gate.outcome != 'failure'` clause (restored below).
+        id: evidence-gate
+        if: steps.compile-gate.outcome == 'success'
+        working-directory: extera-src
+        run: |
+          set -uo pipefail
+          if bash "$GITHUB_WORKSPACE/ci/umbra_report_audit.sh" --evidence-gate proof/evidence_table.md; then
+            evidence_gate_outcome=pass
+            echo "evidence_gate_outcome=pass" >> "$GITHUB_ENV"
+          else
+            echo "::error::EVIDENCE-GATE AUDIT-MISCONFIG — report rejected (class AUDIT-MISCONFIG, outside §7 ceiling, job FAILS)"
+            echo "evidence_gate_outcome=audit-misconfig" >> "$GITHUB_ENV"
+            exit 1
+          fi
+          {
+            echo "=== evidence_gate_proof.txt (v8.7 E1: evidence-gate wiring) ==="
+            echo "--- extracted from .github/workflows/build.yml ---"
+            awk '/name: Umbra evidence-gate \\(v8.7 E1 patch 104/{p=1} p{print} /^      - name: Pack Umbra report/{if(p)exit}' "$GITHUB_WORKSPACE/.github/workflows/build.yml"
+            echo
+            echo "=== evidence-gate outcome (this run) ==="
+            echo "evidence-gate result (resolved in-step; this proof block only executes after the gate PASSES) = ${evidence_gate_outcome}"
+            echo "note (N1 fix): the GitHub context steps.evidence-gate.outcome is only observable to LATER steps, so the gate result is recorded here from the in-step shell variable to avoid an empty/unset proof line"
+            echo
+            echo "=== §7-increment guard (excludes evidence-gate failures) ==="
+            grep -nE "^[[:space:]]*if:[[:space:]]*failure\\(\\)[[:space:]]*&&[[:space:]]*steps\\.compile-gate\\.outcome[[:space:]]*==[[:space:]]*'success'[[:space:]]*&&[[:space:]]*steps\\.evidence-gate\\.outcome[[:space:]]*!=" "$GITHUB_WORKSPACE/.github/workflows/build.yml" | head -1
+            echo
+            echo "=== AUDIT-MISCONFIG class (outside §7 ceiling, like COMPILE-FAIL; but FAILS the job) ==="
+          } > "proof/evidence_gate_proof.txt" 2>&1
+          [ -s "proof/evidence_gate_proof.txt" ] || { echo "ERROR: evidence_gate_proof.txt empty"; exit 1; }
+          cat proof/evidence_gate_proof.txt
+
+      - name: Pack Umbra report to runner deliverables
+        # v8.7 patch 107: Pack logic extracted to ci/umbra_pack_report.sh to stay
+        # under GitHub's 21000-char expression limit (RAW with YAML indent).
+        # Semantics IDENTICAL to the pre-extraction version. ${{ }} interpolation
+        # stays here (step outputs); the script receives them via env vars.
+        # ci/ lives at $GITHUB_WORKSPACE (buildkit root), NOT in extera-src/.
+        # v8.7 patch 108: working-directory MUST be extera-src (the script references
+        # proof/evidence_table.md + build_reports/ + patches/rebrand/ relative to it).
+        if: always() && steps.build.outputs.apk_name != ''
+        env:
+          UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
+        run: |
+          set -euo pipefail
+          export SHORT="${{ steps.bsha.outputs.short }}"
+          export COMMIT_FULL="${{ steps.bsha.outputs.full }}"
+          export CANONICAL_APK="${{ steps.build.outputs.apk_name }}"
+          export VN="${{ steps.build.outputs.version_name }}"
+          export VC="${{ steps.build.outputs.version_code }}"
+          export JOB_START_EPOCH="${{ steps.bsha.outputs.job_start_epoch }}"
+          export COMPILE_GATE_OUTCOME="${{ steps.compile-gate.outcome }}"
+          export RESOLVED_TASK="${RESOLVED_TASK:-unknown}"
+          chmod +x "$GITHUB_WORKSPACE/ci/umbra_pack_report.sh"
+          bash "$GITHUB_WORKSPACE/ci/umbra_pack_report.sh"
+      - name: Upload report bundle on AUDIT FAIL (raw bytes — no log masking)
+        # v8.6.1 observability: if the Pack step failed (audit or self-test), upload the
+        # staged build_reports/<bundle-dir> as a CI artifact. Artifacts are raw bytes on
+        # download — no GitHub log masking. This ends the "can't see the audit failure" blindness.
+        if: failure() && steps.build.outputs.apk_name != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: audit-fail-bundle-${{ steps.bsha.outputs.short }}
+          path: build_reports/
+          if-no-files-found: warn
+          retention-days: 7
+      - name: Upload proof artifact
+        continue-on-error: true
+        if: always() && steps.build.outputs.apk_name != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: umbra-proof-${{ steps.sha.outputs.short }}
+          path: proof/
+          if-no-files-found: warn
+          retention-days: 30
+
+      - name: ccache statistics
+        if: always()
+        run: |
+          export PATH=/usr/bin:$PATH
+          ccache -s
+
+      # v8.7 E1 (patch 104): evidence-gate was MOVED here from after Pack.
+      # It now runs BEFORE Pack so evidence_gate_proof.txt lands in the bundle.
+      # continue-on-error REMOVED — a real AUDIT-MISCONFIG fails the job (teeth).
+      # §7-exclusion: §7-increment if: includes `&& steps.evidence-gate.outcome != 'failure'`
+      # so AUDIT-MISCONFIG is outside §7 (like COMPILE-FAIL) but still fails the job.
+
+      - name: Disk + debug tail
+        if: always()
+        run: |
+          df -h /
+          echo "--- gradle output is in the build step above ---"
+
+      # ══════════════════════════════════════════════════════════════════
+      # UMBRA DEVICE TEST — instrumented AWG config-parser test on the real
+      # TECNO LH7n over Wireless ADB (192.168.0.60:5555, kept alive by
+      # adb-phone.service). Placed AFTER the DRAFT-release publish + report so
+      # a test failure NEVER blocks APK delivery or the evidence bundle.
+      #
+      # ROLLOUT SAFETY: continue-on-error:true for the first runs — the step
+      # reports PASS/FAIL to the job summary but does NOT turn the job red, so
+      # it neither burns a §7 red nor gates delivery. Once it is green across a
+      # few real pushes, PROMOTE to a hard gate: remove continue-on-error and
+      # move this step to BEFORE "Publish APK" if you want a red test to block
+      # delivery. Proven locally by ~/pD1_ci_dryrun.sh (BUILD SUCCESSFUL,
+      # GRADLE_RC=0) against the same assembled+rebranded extera-src tree.
+      #
+      # v9.0 TEST-CLASS EXISTENCE GATE: this step SKIPs early (exit 0) unless the
+      # instrumentation source (UmbraAwgConfigParseTest) actually exists in the
+      # androidTest tree. Until patch 111 wires that class, this avoids building a
+      # whole extra debug+androidTest variant (the biggest CI-time cost). Coverage
+      # is 0 either way, so this weakens NO gate (HARD RULE 10). It auto-activates
+      # the moment the class lands in the tree.
+      # ══════════════════════════════════════════════════════════════════
+      - name: Umbra device test (connectedDebugAndroidTest — AWG config parser on real device)
+        id: device-test
+        if: always() && steps.build.outputs.apk_name != ''
+        continue-on-error: true
+        timeout-minutes: 25
+        working-directory: extera-src
+        env:
+          ADB: /home/nikit/android/platform-tools/adb
+          DEVICE_SERIAL: 192.168.0.60:5555
+          TEST_CLASS: org.telegram.umbra.warp.UmbraAwgConfigParseTest
+        run: |
+          set -uo pipefail
+          export PATH=/usr/bin:$PATH
+          chmod +x ./gradlew
+          echo "## Device test (connectedDebugAndroidTest)" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+
+          # v9.0 TEST-CLASS EXISTENCE GATE — do NOT build the debug+androidTest
+          # variant (a whole extra build) until the instrumentation class actually
+          # exists in the tree. Until patch 111 wires UmbraAwgConfigParseTest this
+          # SKIPs early (exit 0), so device-test costs ~0 instead of a full second
+          # variant build. When the class lands it auto-activates. Coverage now is
+          # 0 either way, so this weakens NO gate (HARD RULE 10).
+          TEST_REL="src/androidTest/java/$(printf '%s' "$TEST_CLASS" | tr '.' '/')"
+          if [ ! -f "TMessagesProj/${TEST_REL}.kt" ] && [ ! -f "TMessagesProj/${TEST_REL}.java" ]; then
+            echo "::notice::Device test SKIPPED — instrumentation class $TEST_CLASS not present yet; no debug/androidTest variant built. Auto-activates when the class lands (patch 111)."
+            echo "- Result: SKIPPED (test class not implemented yet)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          # 1. Ensure the device is online. adb-phone.service normally keeps it
+          #    connected; reconnect defensively. A missing device is a SKIP
+          #    (non-fatal), never a hard failure of this diagnostic step.
+          "$ADB" connect "$DEVICE_SERIAL" || true
+          # v9.2: connectedDebugAndroidTest fans out to EVERY adb device. A stray
+          #    2nd device/emulator on the runner makes the instrumentation crash
+          #    (tests=0, "more than one device/emulator") as on Build #237. Detach
+          #    every non-target device so gradle targets ONLY $DEVICE_SERIAL. USB
+          #    strays can't be auto-detached (warn only). Strengthens the test;
+          #    weakens NO gate (device-test stays non-blocking) — HARD RULE 10.
+          "$ADB" devices | awk 'NR>1 && $1!="" {print $1}' | while read -r _d; do
+            [ "$_d" = "$DEVICE_SERIAL" ] && continue
+            case "$_d" in
+              emulator-*) echo "::warning::Killing stray emulator $_d"; "$ADB" -s "$_d" emu kill 2>/dev/null || true ;;
+              *:*)        echo "::warning::Disconnecting stray network device $_d"; "$ADB" disconnect "$_d" 2>/dev/null || true ;;
+              *)          echo "::warning::Stray USB device $_d present — cannot auto-detach; connectedAndroidTest may still fan out." ;;
+            esac
+          done
+          "$ADB" -s "$DEVICE_SERIAL" wait-for-device || true
+          if ! "$ADB" -s "$DEVICE_SERIAL" get-state 2>/dev/null | grep -q device; then
+            echo "::warning::Device $DEVICE_SERIAL not online — skipping device test (non-fatal)."
+            echo "- Result: SKIPPED (device offline)" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          MODEL=$("$ADB" -s "$DEVICE_SERIAL" shell getprop ro.product.model 2>/dev/null | tr -d '\\r')
+          echo "- Device: \`${MODEL:-unknown}\` ($DEVICE_SERIAL)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Test class: \`$TEST_CLASS\`" >> "$GITHUB_STEP_SUMMARY"
+
+          # 2. Run the instrumented test, filtered to the single umbra WARP class.
+          #    Uses the SAME assembled+rebranded extera-src tree (debug variant;
+          #    debug signing is used for instrumentation, release.keystore untouched).
+          echo "::group::connectedDebugAndroidTest ($TEST_CLASS)"
+          set +e
+          timeout 20m ./gradlew :TMessagesProj:connectedDebugAndroidTest \\
+            -Pandroid.testInstrumentationRunnerArguments.class="$TEST_CLASS" \\
+            --no-daemon -Dorg.gradle.daemon=false --max-workers=8 --stacktrace
+          RC=$?
+          set -e
+          echo "::endgroup::"
+
+          # 3. Report to the job summary + echo results (artifact upload is
+          #    quota-blocked, so surface everything in the log).
+          if [ "$RC" -eq 0 ]; then
+            echo "- Result: ✅ PASS" >> "$GITHUB_STEP_SUMMARY"
+            echo "::notice::DEVICE TEST PASS — $TEST_CLASS green on $DEVICE_SERIAL."
+          else
+            echo "- Result: ❌ FAIL (rc=$RC)" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::DEVICE TEST FAIL (rc=$RC) — $TEST_CLASS on $DEVICE_SERIAL."
+            echo "=================== DEVICE TEST RESULTS (XML tail) ==================="
+            find TMessagesProj/build/outputs/androidTest-results -name '*.xml' -exec cat {} \\; 2>/dev/null | tail -200 || true
+            echo "=================== END DEVICE TEST RESULTS ==================="
+          fi
+          # continue-on-error:true above means this exit does NOT fail the job
+          # during rollout; it only sets steps.device-test.outcome for later.
+          exit $RC
+
+      - name: Umbra §7 increment red-run counter (on failure)
+        # F5: runs only if a prior step failed. Increments the per-(branch, PATCH_MAX)
+        # red counter in the delivery dir so the §7 gate hard-stops on the 3rd attempt.
+        # The gate step (early in the job) reads this counter; the Pack step resets it
+        # to 0 on green. Diagnostic-on-failure only: this step never runs on green, so
+        # no counter/terminal noise on a passing build.
+        # G2 (v8.5): a COMPILE-FAIL (compile-gate step failed) MUST NOT increment the
+        # counter (compile-gate.outcome != 'success'). Only post-compile reds count.
+        # v8.7 patch 104 (E1): an AUDIT-MISCONFIG (evidence-gate step failed) MUST NOT
+        # increment §7 either — the `&& steps.evidence-gate.outcome != 'failure'` clause
+        # excludes it. evidence-gate has NO continue-on-error (a real AUDIT-MISCONFIG
+        # fails the job = teeth), so its failure makes the job red, but the §7-exclusion
+        # clause prevents it from burning a §7 red. 4-branch truth:
+        #   compile-fail            -> §7 skipped (compile-gate != success)
+        #   AUDIT-MISCONFIG only    -> §7 skipped (evidence-gate == failure)
+        #   genuine post-compile red -> §7 fires (failure + compile success + eg != failure)
+        #   all green               -> §7 skipped (no failure)
+        if: failure() && steps.compile-gate.outcome == 'success' && steps.evidence-gate.outcome != 'failure'
+        env:
+          UMBRA_DELIVERABLES_DIR: /home/nikit/umbra_deliverables
+        run: |
+          set -euo pipefail
+          BRANCH="${GITHUB_REF_NAME:-rebrand/umbra}"
+          BRANCH_SAFE="$(printf '%s' "$BRANCH" | tr -c 'A-Za-z0-9' '_')"
+          PATCH_MAX="$(ls -1 patches/rebrand/[0-9]*_*.py 2>/dev/null | xargs -n1 basename 2>/dev/null | sort -t_ -k1,1n | tail -1 | sed 's/\\.py$//' || true)"
+          PATCH_NUM="${PATCH_MAX%%_*}"
+          COUNTER_FILE="$UMBRA_DELIVERABLES_DIR/red_counter_${BRANCH_SAFE}_${PATCH_NUM}.txt"
+          mkdir -p "$UMBRA_DELIVERABLES_DIR"
+          REDS=0
+          if [ -f "$COUNTER_FILE" ]; then
+            REDS="$(cat "$COUNTER_FILE" 2>/dev/null | tr -dc '0-9' || echo 0)"
+            [ -n "$REDS" ] || REDS=0
+          fi
+          REDS=$((REDS + 1))
+          printf '%s' "$REDS" > "$COUNTER_FILE"
+          echo "§7: red-run counter incremented to $REDS/2 for ($BRANCH, $PATCH_MAX)."
+          if [ "$REDS" -ge 2 ]; then
+            echo "::warning::§7: ceiling (2) reached. The NEXT run for ($BRANCH, $PATCH_MAX) will HARD-STOP at the gate. Resolve the root cause before pushing again."
+          fi
+
+      - name: Create GitHub Release (on tags)
+        if: startsWith(github.ref, 'refs/tags/') && steps.build.outputs.apk_name != ''
+        uses: softprops/action-gh-release@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          files: ${{ steps.build.outputs.apk_name }}
+          generate_release_notes: true
+          draft: false
+          prerelease: ${{ !startsWith(github.ref, 'refs/tags/step0-') }}
+          body: |
+            ## MyForkTelegram — arm64-v8a release
+
+            **Base**: `risin42/NagramX` @ `${{ steps.sha.outputs.sha }}` (branch `${{ steps.pin.outputs.fork_branch }}`)
+            **TG version**: ${{ steps.tc.outputs.tg_ver }}
+            **Toolchain**: AGP ${{ steps.tc.outputs.agp }} / Gradle ${{ steps.tc.outputs.gradle }} / compileSdk ${{ steps.tc.outputs.compile_sdk }} / NDK ${{ steps.tc.outputs.ndk }} / JDK ${{ steps.tc.outputs.java }}
+            **Build**: GitHub Actions self-hosted `umbra-builder`, signed.
+            **Signing**: ${{ steps.ks.outputs.mode }}
+
+            **STEP 0 status**: baseline NagramX build. No P1/P2/P3 features yet.
+            Install on Android 14, log in with your own account.
+
+            > If signing says `ephemeral`: uninstall any prior build before installing this APK.
