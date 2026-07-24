@@ -62,6 +62,7 @@ for step in \
   112_warp_keygen \
   113_warp_key_repository \
   114_warp_registration_client \
+  115_warp_register \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
