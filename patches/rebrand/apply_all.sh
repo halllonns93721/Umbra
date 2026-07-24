@@ -66,6 +66,7 @@ for step in \
   116_warp_config_builder \
   117_warp_fallback \
   118_warp_provisioner \
+  119_warp_split_tunnel \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
