@@ -938,10 +938,21 @@ jobs:
           #   ($TECNO_SERIAL) if online; (2) any other USB device (serial has no
           #   ':' and no mDNS markers); (3) the LAN ip:port device. Keeps the
           #   canonical device deterministic even if a 2nd phone is plugged in.
-          ONLINE=$("$ADB" devices | awk 'NR>1 && $2=="device"{print $1}')
-          TECNO_DEV=$(printf '%s\n' "$ONLINE" | grep -Fx "$TECNO_SERIAL" | head -n1)
-          USB_DEV=$(printf '%s\n' "$ONLINE" | grep -Ev ':|_adb-tls-|^adb-|^emulator-|^$' | head -n1)
-          NET_DEV=$(printf '%s\n' "$ONLINE" | grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$' | head -n1)
+          #
+          # v9.5.3 -e/pipefail SAFETY (Build #244 root cause): GitHub runs this
+          #   block as `bash -e {0}` and the step adds `pipefail`, so a selector
+          #   whose grep finds NO match returned rc=1 and killed the whole step
+          #   BEFORE any ::notice/::warning — making every SKIP branch below
+          #   unreachable (the pinned USB serial is never present on a LAN-only
+          #   runner). `{ grep ... || true; }` turns "no match" into an empty
+          #   string instead of a fatal error. Weakens NO gate (HARD RULE 10).
+          echo "::group::adb devices -l (evidence)"
+          "$ADB" devices -l || true
+          echo "::endgroup::"
+          ONLINE=$("$ADB" devices | awk 'NR>1 && $2=="device"{print $1}' || true)
+          TECNO_DEV=$(printf '%s\n' "$ONLINE" | { grep -Fx "$TECNO_SERIAL" || true; } | head -n1)
+          USB_DEV=$(printf '%s\n' "$ONLINE" | { grep -Ev ':|_adb-tls-|^adb-|^emulator-|^$' || true; } | head -n1)
+          NET_DEV=$(printf '%s\n' "$ONLINE" | { grep -E '^[0-9]+\.[0-9]+\.[0-9]+\.[0-9]+:[0-9]+$' || true; } | head -n1)
           if [ -n "$TECNO_DEV" ]; then TARGET="$TECNO_DEV"; MODE="USB (Tecno pinned)";
           elif [ -n "$USB_DEV" ]; then TARGET="$USB_DEV"; MODE="USB (auto)";
           elif [ -n "$NET_DEV" ]; then TARGET="$NET_DEV"; MODE="network (LAN)";
