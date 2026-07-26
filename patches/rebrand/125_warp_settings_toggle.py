@@ -19,7 +19,7 @@ WHAT
   EDIT   values/strings_nax.xml        +6 EN strings.
   EDIT   values-ru-rRU/strings_nax.xml +6 RU strings.
   EDIT   TMessagesProj/build.gradle    verCode 1280 -> 1281.
-  (apply_all.sh registers this step in the same commit.)
+  (apply_all.sh registers this step in a prior commit.)
 
 WHY
   Slice E.2 (patch 124) added UmbraWarpEngine.reconcile() behind the BackendPort/ConfSupplier
@@ -34,6 +34,10 @@ DEFAULT = OFF (UmbraWarpPolicy.DEFAULT_ENGAGEMENT_ENABLED = false). Strictly opt
 
 HARD RULE (post-87 lesson): every str edit goes through replace_exact() which counts occurrences
   and die()s on mismatch; per-file EXPECTED_* totals are asserted. No silent `if old in s:` skips.
+
+E1 NOTE (Build #248): the field-insertion anchor was originally a 2-line block (backgroundRow +
+  buildStampRow fields); patch 81 interleaves umbraBgDiagnosed/umbraBgBound static fields, so the
+  2-line literal did not match. Fixed to single-line, proven-unique substrings for edits 1 & 2.
 
 Usage: python3 125_warp_settings_toggle.py <nagramx-src-root>
 """
@@ -326,27 +330,27 @@ def patch_neko(src):
         print("[patch125] NekoSettingsActivity warpRow present (idempotent)")
         return
     box = []
-    # 1) field declaration (after backgroundRow, before buildStampRow)
+    # 1) field declaration -- single-line, proven-unique substring (the exact line patch 81 matched)
     s = replace_exact(s,
-        "    private int backgroundRow; // Umbra: Background operation\n    private int buildStampRow; // Umbra: build stamp",
-        "    private int backgroundRow; // Umbra: Background operation\n    private int warpRow; // Umbra STEP 125: Umbra WARP\n    private int buildStampRow; // Umbra: build stamp",
+        "private int backgroundRow; // Umbra: Background operation",
+        "private int backgroundRow; // Umbra: Background operation\n    private int warpRow; // Umbra STEP 125: Umbra WARP",
         1, "field warpRow", box)
-    # 2) addRow (after backgroundRow addRow)
+    # 2) addRow -- single-line, proven-unique substring
     s = replace_exact(s,
-        "        backgroundRow = addRow(); // Umbra: Background operation",
-        "        backgroundRow = addRow(); // Umbra: Background operation\n        warpRow = addRow(); // Umbra STEP 125: Umbra WARP",
+        "backgroundRow = addRow(); // Umbra: Background operation",
+        "backgroundRow = addRow(); // Umbra: Background operation\n        warpRow = addRow(); // Umbra STEP 125: Umbra WARP",
         1, "addRow warpRow", box)
-    # 3) onItemClick (after backgroundRow branch)
+    # 3) onItemClick (after backgroundRow branch; byte-exact vs patch 80 new_click)
     s = replace_exact(s,
         "        } else if (position == backgroundRow) {\n            presentFragment(new UmbraBackgroundActivity());\n        } else if (position == -1 /* aboutRow removed by Umbra */) {",
         "        } else if (position == backgroundRow) {\n            presentFragment(new UmbraBackgroundActivity());\n        } else if (position == warpRow) {\n            presentFragment(new org.telegram.umbra.UmbraWarpActivity());\n        } else if (position == -1 /* aboutRow removed by Umbra */) {",
         1, "onItemClick warpRow", box)
-    # 4) onBindViewHolder TYPE_TEXT (after backgroundRow bind)
+    # 4) onBindViewHolder TYPE_TEXT (after backgroundRow bind; byte-exact vs patch 80+81)
     s = replace_exact(s,
         "                    } else if (position == backgroundRow) {\n                        textCell.setTextAndIcon(\"Работа в фоне\", R.drawable.msg_permissions_solar, true);\n                        umbraBgBound = true;\n                    } else if (position == -1 /* aboutRow removed by Umbra */) {",
         "                    } else if (position == backgroundRow) {\n                        textCell.setTextAndIcon(\"Работа в фоне\", R.drawable.msg_permissions_solar, true);\n                        umbraBgBound = true;\n                    } else if (position == warpRow) {\n                        textCell.setTextAndIcon(\"Umbra WARP\", R.drawable.msg_permissions_solar, true);\n                    } else if (position == -1 /* aboutRow removed by Umbra */) {",
         1, "onBindViewHolder warpRow", box)
-    # 5) getItemViewType TYPE_TEXT condition (single-paren block = the real getItemViewType)
+    # 5) getItemViewType TYPE_TEXT condition -- single-paren block = real getItemViewType (patch 81)
     s = replace_exact(s,
         "                    position == backgroundRow ||\n                    position == importSettingsRow || position == exportSettingsRow || position == resetSettingsRow || position == appRestartRow ||\n                    position == -1 /* aboutRow removed by Umbra */) {",
         "                    position == backgroundRow || position == warpRow ||\n                    position == importSettingsRow || position == exportSettingsRow || position == resetSettingsRow || position == appRestartRow ||\n                    position == -1 /* aboutRow removed by Umbra */) {",
