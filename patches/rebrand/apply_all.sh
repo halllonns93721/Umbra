@@ -74,6 +74,7 @@ for step in \
   124_warp_engine \
   125_warp_settings_toggle \
   126_warp_device_backend \
+  127_warp_consent_result_gated \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
