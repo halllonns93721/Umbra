@@ -72,6 +72,7 @@ for step in \
   122_warp_tunnel \
   123_warp_engagement_policy \
   124_warp_engine \
+  125_warp_settings_toggle \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
