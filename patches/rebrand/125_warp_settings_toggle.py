@@ -16,10 +16,11 @@ WHAT
   EDIT   values-ru-rRU/strings_nax.xml +6 RU strings.
   EDIT   TMessagesProj/build.gradle    verCode 1280 -> 1281.
 
-DIAG MODE (this revision): before touching NekoSettingsActivity, dump_regions() prints the
-  context around every 'backgroundRow' occurrence to stdout (captured in the CI step log). The
-  onItemClick/onBind/getItemViewType anchors below are still the reconstructed ones and will die at
-  the first mismatch; the dump gives the exact post-124 text so the next revision is byte-exact.
+ANCHORS (E2, byte-exact from Build #250 DIAG dump): every NekoSettingsActivity anchor is a
+  UNIQUE no-leading-whitespace substring, so replace_exact() count==1 is immune to indent
+  miscounts. The warpRow branch is inserted immediately after the backgroundRow counterpart in
+  each of onItemClick / onBindViewHolder / getItemViewType (real order: backgroundRow ->
+  viewHistoryRow, patches 96/97).
 
 DEFAULT = OFF (UmbraWarpPolicy.DEFAULT_ENGAGEMENT_ENABLED = false). Strictly opt-in.
 
@@ -58,18 +59,6 @@ def write_if_changed(path, content, label):
     with io.open(path, "w", encoding="utf-8", newline="\n") as f:
         f.write(content)
     print("[patch125] wrote " + label)
-
-
-def dump_regions(s):
-    lines = s.split("\n")
-    marks = [i for i, ln in enumerate(lines) if "backgroundRow" in ln]
-    print("[patch125][DIAG] NekoSettingsActivity backgroundRow occurrences: " + str(len(marks)))
-    for i in marks:
-        lo = max(0, i - 4)
-        hi = min(len(lines), i + 5)
-        print("[patch125][DIAG] ---- context around line " + str(i + 1) + " ----")
-        for j in range(lo, hi):
-            print("[patch125][DIAG] " + str(j + 1).rjust(5) + "| " + lines[j])
 
 
 WARP_ACTIVITY_JAVA = r'''package org.telegram.umbra;
@@ -298,30 +287,36 @@ def patch_neko(src):
         die("missing NekoSettingsActivity.java: " + path)
     with io.open(path, "r", encoding="utf-8") as f:
         s = f.read()
-    dump_regions(s)
     if "position == warpRow" in s:
         print("[patch125] NekoSettingsActivity warpRow present (idempotent)")
         return
     box = []
+    # 1. field declaration (right after backgroundRow field)
     s = replace_exact(s,
         "private int backgroundRow; // Umbra: Background operation",
         "private int backgroundRow; // Umbra: Background operation\n    private int warpRow; // Umbra STEP 125: Umbra WARP",
         1, "field warpRow", box)
+    # 2. addRow (right after backgroundRow addRow)
     s = replace_exact(s,
         "backgroundRow = addRow(); // Umbra: Background operation",
         "backgroundRow = addRow(); // Umbra: Background operation\n        warpRow = addRow(); // Umbra STEP 125: Umbra WARP",
         1, "addRow warpRow", box)
+    # 3. onItemClick: insert warpRow branch after the backgroundRow branch body.
+    #    unique substring -> presentFragment(new UmbraBackgroundActivity());
     s = replace_exact(s,
-        "        } else if (position == backgroundRow) {\n            presentFragment(new UmbraBackgroundActivity());\n        } else if (position == -1 /* aboutRow removed by Umbra */) {",
-        "        } else if (position == backgroundRow) {\n            presentFragment(new UmbraBackgroundActivity());\n        } else if (position == warpRow) {\n            presentFragment(new org.telegram.umbra.UmbraWarpActivity());\n        } else if (position == -1 /* aboutRow removed by Umbra */) {",
+        "presentFragment(new UmbraBackgroundActivity());",
+        "presentFragment(new UmbraBackgroundActivity());\n        } else if (position == warpRow) {\n            presentFragment(new org.telegram.umbra.UmbraWarpActivity());",
         1, "onItemClick warpRow", box)
+    # 4. onBindViewHolder: insert warpRow text branch after the backgroundRow branch
+    #    (which ends with 'umbraBgBound = true;' -- a unique substring).
     s = replace_exact(s,
-        "                    } else if (position == backgroundRow) {\n                        textCell.setTextAndIcon(\"Работа в фоне\", R.drawable.msg_permissions_solar, true);\n                        umbraBgBound = true;\n                    } else if (position == -1 /* aboutRow removed by Umbra */) {",
-        "                    } else if (position == backgroundRow) {\n                        textCell.setTextAndIcon(\"Работа в фоне\", R.drawable.msg_permissions_solar, true);\n                        umbraBgBound = true;\n                    } else if (position == warpRow) {\n                        textCell.setTextAndIcon(\"Umbra WARP\", R.drawable.msg_permissions_solar, true);\n                    } else if (position == -1 /* aboutRow removed by Umbra */) {",
+        "umbraBgBound = true;",
+        "umbraBgBound = true;\n                    } else if (position == warpRow) {\n                        textCell.setTextAndIcon(\"Umbra WARP\", R.drawable.msg_permissions_solar, true);",
         1, "onBindViewHolder warpRow", box)
+    # 5. getItemViewType: add warpRow to the TYPE_TEXT list (unique '|| ' form).
     s = replace_exact(s,
-        "                    position == backgroundRow ||\n                    position == importSettingsRow || position == exportSettingsRow || position == resetSettingsRow || position == appRestartRow ||\n                    position == -1 /* aboutRow removed by Umbra */) {",
-        "                    position == backgroundRow || position == warpRow ||\n                    position == importSettingsRow || position == exportSettingsRow || position == resetSettingsRow || position == appRestartRow ||\n                    position == -1 /* aboutRow removed by Umbra */) {",
+        "position == backgroundRow ||",
+        "position == backgroundRow || position == warpRow ||",
         1, "getItemViewType warpRow", box)
     if len(box) != EXPECTED_NEKO_EDITS:
         die("neko edits expected " + str(EXPECTED_NEKO_EDITS) + " got " + str(len(box)))
@@ -367,7 +362,7 @@ def main():
     src = sys.argv[1]
     if not os.path.isdir(src):
         die("src root not found: " + src)
-    print("[patch125] Phase E.3a: WARP settings toggle + ConfSupplier (DIAG revision)")
+    print("[patch125] Phase E.3a: WARP settings toggle + ConfSupplier (E2 byte-exact anchors)")
     patch_activity(src)
     patch_conf_supplier(src)
     patch_neko(src)
