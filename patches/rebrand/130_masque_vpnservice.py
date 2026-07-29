@@ -282,15 +282,25 @@ def patch_manifest(src):
         die("missing manifest: " + path)
     with io.open(path, "r", encoding="utf-8") as f:
         t = f.read()
-    box = []
     if "org.telegram.umbra.warp.UmbraMasqueVpnService" in t:
-        box.append("MASQUE <service> [present]")
-    else:
-        t = replace_exact(t, MANIFEST_ANCHOR, MANIFEST_SERVICE + MANIFEST_ANCHOR, 1,
-                          "MASQUE <service>", box)
-    if len(box) != EXPECTED_MANIFEST_EDITS:
-        die("manifest edits expected " + str(EXPECTED_MANIFEST_EDITS) + " got " + str(len(box)))
-    write_if_changed(path, t, "AndroidManifest.xml")
+        print("[patch130] AndroidManifest.xml MASQUE <service> already present (idempotent)")
+        return
+    # Indentation-agnostic anchor: a valid manifest has exactly one closing
+    # </application> tag. Earlier rebrand patches reindent that line, so match the
+    # bare tag and insert our <service> block on the line right before it,
+    # preserving whatever whitespace/content surrounds the closing tag.
+    close = "</application>"
+    n = t.count(close)
+    if n != 1:
+        die("anchor '</application>' expected 1 occ, found " + str(n))
+    idx = t.rindex(close)
+    line_start = t.rfind("\n", 0, idx) + 1
+    injected = t[:line_start] + MANIFEST_SERVICE + t[line_start:]
+    if injected.count("org.telegram.umbra.warp.UmbraMasqueVpnService") != EXPECTED_MANIFEST_EDITS:
+        die("post-insert: MASQUE service count != " + str(EXPECTED_MANIFEST_EDITS))
+    if injected.count(close) != 1:
+        die("post-insert: </application> count changed")
+    write_if_changed(path, injected, "AndroidManifest.xml")
 
 
 def patch_gradle(src):
