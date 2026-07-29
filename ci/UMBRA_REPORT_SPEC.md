@@ -281,3 +281,34 @@ The per-session preflight (restore auth → fetch → verify tree → backup bra
 mirrored into AGENTS.md §10 so a fresh sandbox session reads it without needing origin
 access first. See AGENTS.md §10 for the full text. The authoritative copy lives in
 AGENTS.md on origin; updates go to origin first, then re-sync here.
+
+---
+
+## v9.6 Delta — HR-19 CI cost-gating: device-test diff-path gate (ACTIVE)
+
+Mirrors Notion Constitution **HR-19** (and AGENTS.md §3 rule 15). First unit of the CI
+cost-optimization track. NO report-audit contract change — this is a workflow-runtime cost
+gate on the `Umbra device test` step; the 14 checks (1–14), v8.6 (H1–H5), v8.6.1 (D1–D3),
+and v8.7 (E1–E2) are all unchanged.
+
+**Rule.** On a `push` event, the device-test step decides RUN vs SKIP from the pushed diff
+`${{ github.event.before }}..${{ github.sha }}`:
+- **SKIP** (`exit 0`, non-fatal) when the diff touches NEITHER `patches/rebrand/**` NOR
+  `fork.meta`. Rationale: the applied APP tree is byte-identical, so device-test coverage
+  is unchanged — a skipped run == the same zero coverage delta as an unchanged tree.
+- **RUN** when `patches/rebrand/**` OR `fork.meta` changed (app-affecting).
+- **RUN CONSERVATIVELY** on any unknown/degenerate diff: new branch or force-push
+  (`before` all-zero / unavailable), empty diff, or a non-`push` event.
+
+**Never weakens a gate (§3.10 / AGENTS.md rule 10).** Compile-gate, evidence-gate, build,
+sign, deliver, and the runner-owned §7 red-counter are untouched. Only the device-test step
+(already `continue-on-error: true`, timeout 25m) is skipped, and only for CI/workflow/docs/
+script-only pushes. Savings ≈ 3–4 min/run (device-test is the single largest CI step).
+
+**Landed + self-validated.** `.github/workflows/build.yml`, commit `cd03d49` (only file
+changed). Build #259 (run 30471651225) green; the device-test job logged
+`##[notice]Device test SKIPPED (HR-19 diff-path gate) — this push touches no app-affecting
+paths (CI/workflow/docs/scripts only)` over diff `f0b5769..cd03d49`.
+
+**Sibling (deferred).** Constitution HR-20 (conditional publish/artifact cost-gating) is a
+separate later unit; it will be mirrored here as its own delta once implemented.

@@ -76,6 +76,16 @@
     NEVER proof the file does not exist; it is a signal to re-read origin. Never greenfield
     AGENTS.md / ci/ / build.yml canon; always read origin first, then ADD on top. Forward
     commits only. (See §10.)
+15. **CI COST-GATING — device-test diff-path gate (Notion Constitution HR-19).** On a
+    `push`, the `Umbra device test` step SKIPs (`exit 0`, non-fatal) when the pushed diff
+    (`${{github.event.before}}..${{github.sha}}`) touches NEITHER `patches/rebrand/**` NOR
+    `fork.meta` — the applied APP tree is byte-identical, so device-test coverage is
+    unchanged. RUN conservatively on any unknown diff (new branch / force-push / empty
+    `before` / non-`push` event) and ALWAYS RUN when `patches/rebrand/**` or `fork.meta`
+    changed. This NEVER weakens a gate (§3.10): a skipped run == the same zero coverage
+    delta as an unchanged tree; it only stops paying ~3–4 min for CI/docs/script-only
+    pushes. Landed in `build.yml` as commit `cd03d49` (Build #259: device-test SKIPPED,
+    green). Spec: `ci/UMBRA_REPORT_SPEC.md` v9.6 delta.
 
 ---
 
