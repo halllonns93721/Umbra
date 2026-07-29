@@ -901,6 +901,44 @@ jobs:
           echo "## Device test (connectedDebugAndroidTest)" >> "$GITHUB_STEP_SUMMARY"
           echo "" >> "$GITHUB_STEP_SUMMARY"
 
+          # ── v9.6 HR-19 CI COST-GATING: DIFF-PATH GATE ──
+          # The device test exercises ONLY the applied APP tree (org.telegram.umbra.warp.**
+          # + androidTest sources), which come ENTIRELY from patches/rebrand/** applied onto
+          # the pinned NagramX base (fork.meta). A push that changes ONLY CI/workflow/docs/
+          # scripts (never patches/rebrand/** or fork.meta) yields a BYTE-IDENTICAL applied
+          # tree, so the device-test result cannot change -> SKIP (non-fatal), saving the
+          # ~3-4 min debug+androidTest variant build. CONSERVATIVE: unknown diff (new branch,
+          # force-push, non-push event, empty diff) -> RUN. We NEVER skip when patches/rebrand/**
+          # or fork.meta changed. Weakens NO gate (HARD RULE 10): a skipped run has the SAME
+          # zero delta coverage as an unchanged app tree.
+          if [ "${{ github.event_name }}" = "push" ]; then
+            BEFORE="${{ github.event.before }}"
+            RUN_DT=1
+            if [ -z "$BEFORE" ] || [ "$BEFORE" = "0000000000000000000000000000000000000000" ] \
+                 || ! git -C "$GITHUB_WORKSPACE" cat-file -e "${BEFORE}^{commit}" 2>/dev/null; then
+              echo "::notice::Diff-path gate: previous SHA unavailable (new branch/force-push) — running device test (conservative)."
+            else
+              CHANGED="$(git -C "$GITHUB_WORKSPACE" diff --name-only "$BEFORE" "${{ github.sha }}" || true)"
+              echo "::group::diff-path gate: changed files ${BEFORE}..${{ github.sha }}"
+              printf '%s\n' "$CHANGED"
+              echo "::endgroup::"
+              if [ -z "$CHANGED" ]; then
+                echo "::notice::Diff-path gate: empty diff — running device test (conservative)."
+              elif printf '%s\n' "$CHANGED" | grep -qE '^(patches/rebrand/|fork\.meta$)'; then
+                echo "::notice::Diff-path gate: app-affecting paths changed (patches/rebrand/** or fork.meta) — running device test."
+              else
+                RUN_DT=0
+              fi
+            fi
+            if [ "$RUN_DT" -eq 0 ]; then
+              echo "::notice::Device test SKIPPED (HR-19 diff-path gate) — this push touches no app-affecting paths (CI/workflow/docs/scripts only); applied APP tree is byte-identical, so device-test coverage is unchanged."
+              echo "- Result: SKIPPED (HR-19 diff-path gate — no app-affecting changes; CI/docs only)" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          else
+            echo "::notice::Diff-path gate: event '${{ github.event_name }}' is not a push — running device test (conservative)."
+          fi
+
           # v9.0 TEST-CLASS EXISTENCE GATE — do NOT build the debug+androidTest
           # variant until the instrumentation class actually exists in the tree.
           # Weakens NO gate (HARD RULE 10); coverage is 0 either way when absent.
