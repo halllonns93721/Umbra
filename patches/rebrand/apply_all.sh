@@ -77,6 +77,7 @@ for step in \
   127_warp_consent_result_gated \
   128_warp_register_diagnostics \
   129_warp_bootstrap_cold_start \
+  130_masque_vpnservice \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
