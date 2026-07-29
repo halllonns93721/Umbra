@@ -310,5 +310,45 @@ changed). Build #259 (run 30471651225) green; the device-test job logged
 `##[notice]Device test SKIPPED (HR-19 diff-path gate) — this push touches no app-affecting
 paths (CI/workflow/docs/scripts only)` over diff `f0b5769..cd03d49`.
 
-**Sibling (deferred).** Constitution HR-20 (conditional publish/artifact cost-gating) is a
-separate later unit; it will be mirrored here as its own delta once implemented.
+**Sibling (landed).** Constitution HR-20 (conditional publish/artifact cost-gating) is
+implemented and mirrored below as the v9.7 delta.
+
+---
+
+## v9.7 Delta — HR-20 CI cost-gating: publish/artifact delivery gate (ACTIVE)
+
+Mirrors Notion Constitution **HR-20** (and AGENTS.md §3 rule 16). Second unit of the CI
+cost-optimization track. NO report-audit contract change — this is a workflow-runtime cost
+gate on delivery-artifact uploads; the 14 checks (1–14), v8.6 (H1–H5), v8.6.1 (D1–D3), v8.7
+(E1–E2), and v9.6 (HR-19) are all unchanged.
+
+**Rule.** A `delivery-gate` step (`id: delivery-gate`, `if: always()`, placed between
+`Gather binary proof` and `Publish APK to DRAFT release`) computes `deliver ∈ {0,1}`:
+- **deliver=1** when the ref is a tag (`startsWith(github.ref, 'refs/tags/')`) OR a manual
+  `workflow_dispatch` run with the declared boolean input `publish=true`.
+- **deliver=0** otherwise (ordinary branch push / CI / docs / tweak).
+
+The two delivery-upload steps each carry `&& steps.delivery-gate.outputs.deliver == '1'`:
+- `Publish APK to DRAFT release` (`softprops/action-gh-release@v2`).
+- `Upload proof artifact` (`actions/upload-artifact@v4`, `proof/`, retention 30).
+Each SKIP records its reason to `::notice` + `$GITHUB_STEP_SUMMARY`.
+
+**Never weakens a gate (§3.10 / AGENTS.md rule 10).** `Pack Umbra report to runner
+deliverables` stays UNCONDITIONAL — the runner/WSL deliverables copy is the delivery source,
+so the built APK is always retrievable even when both uploads skip. Compile-gate,
+evidence-gate, `Upload report bundle on AUDIT FAIL` (`if: failure()`), the compile-gate
+javac-log upload, and `Create GitHub Release (on tags)` are untouched. Build correctness is
+proven by compile-gate + evidence-gate independently of any delivery upload. The
+`workflow_dispatch` input `publish` (boolean, default false) is declared so the manual
+delivery path is reachable (an undeclared `github.event.inputs.publish` is empty on push).
+
+**Landed + self-validated.** `.github/workflows/build.yml`, commit `7e4e47e` (only file
+changed, +52/−3). Build #261 (run 30475215938) green on the docs/CI-only push
+`c059aae..7e4e47e` (`deliver=0`): `Publish APK to DRAFT release` and `Upload proof artifact`
+both `[skipped]` (step-level `if:` → GitHub reports a real `[skipped]`, unlike HR-19's
+in-step `exit 0` which always shows `success`), `Pack Umbra report to runner deliverables`
+`[success]` (unconditional). Job-log runtime line:
+`##[notice]HR-20 delivery gate: SKIP DRAFT-release publish + proof-artifact upload - ordinary
+iteration push (…); APK still retrievable from the runner/WSL deliverables copy (Pack step,
+unconditional); … no gate weakened (HR-10).` Savings ≈ DRAFT release ~17s + proof-artifact
+upload (+ Actions storage quota) per non-delivery run.

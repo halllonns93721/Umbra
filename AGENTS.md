@@ -86,6 +86,20 @@
     delta as an unchanged tree; it only stops paying ~3–4 min for CI/docs/script-only
     pushes. Landed in `build.yml` as commit `cd03d49` (Build #259: device-test SKIPPED,
     green). Spec: `ci/UMBRA_REPORT_SPEC.md` v9.6 delta.
+16. **CI COST-GATING — publish/artifact delivery gate (Notion Constitution HR-20).** A
+    `delivery-gate` step (`id: delivery-gate`, `if: always()`) computes `deliver=0/1`:
+    `1` ONLY when the ref is a tag (`startsWith(github.ref,'refs/tags/')`) OR a manual
+    `workflow_dispatch` run with the declared boolean input `publish=true`; otherwise `0`.
+    The `Publish APK to DRAFT release` and `Upload proof artifact` steps each carry
+    `&& steps.delivery-gate.outputs.deliver == '1'`, so ordinary iteration pushes skip
+    both. This NEVER weakens a gate (§3.10): `Pack Umbra report to runner deliverables`
+    stays UNCONDITIONAL (the runner/WSL deliverables copy is the delivery source, so the
+    built APK is always retrievable), while compile-gate, evidence-gate, and failure-only
+    uploads are untouched — build correctness is proven independently of delivery uploads.
+    It only stops paying for a GitHub DRAFT release + proof-artifact upload (+ Actions
+    storage quota) on every CI/docs/tweak push. Landed in `build.yml` as commit `7e4e47e`
+    (Build #261: Publish + proof `[skipped]`, Pack `[success]`, green). Spec:
+    `ci/UMBRA_REPORT_SPEC.md` v9.7 delta.
 
 ---
 
