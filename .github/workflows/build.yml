@@ -10,7 +10,9 @@ name: Build
 # toolchain bumps don't break CI.
 #
 # Produces a signed arm64-v8a release APK and publishes it as:
-#   - a GitHub DRAFT release (every run; release-asset storage, separate quota), and
+#   - a GitHub DRAFT release (HR-20-gated: on a tag or a manual publish=true run;
+#     release-asset storage, separate quota; ordinary iteration pushes skip it and
+#     the APK is retrieved from the runner/WSL deliverables copy instead), and
 #   - a GitHub Release (on tags step0-* / p1-* / p2-* / p3-*).
 # (The workflow APK artifact was removed in v8.9 — Actions storage quota is
 #  exhausted and the APK is already on the runner/WSL after every build.)
@@ -40,6 +42,15 @@ on:
         description: 'ABI (arm64-v8a | x86_64 | both)'
         required: false
         default: 'arm64-v8a'
+      publish:
+        # HR-20 (CI COST-GATING - PUBLISH/ARTIFACT): explicit delivery request.
+        # When true, a manual run publishes the DRAFT release + uploads the proof
+        # artifact even though it is not a tag. Off by default so ordinary manual
+        # runs stay build-only; the APK is still on the runner/WSL after every build.
+        description: 'HR-20: publish DRAFT release + proof artifact (delivery/device-verify candidate)'
+        type: boolean
+        required: false
+        default: false
 
 permissions:
   contents: write   # needed by softprops/action-gh-release
@@ -721,6 +732,39 @@ jobs:
           echo "=================== Build stamp (from source) ==================="
           grep -nE "UMBRA_BUILD|buildConfigField|GITHUB_SHA|GITHUB_RUN_NUMBER" TMessagesProj/build.gradle 2>&1 | head
 
+      - name: Umbra HR-20 delivery/publish cost-gate
+        # HR-20 (CI COST-GATING - PUBLISH/ARTIFACT): the DRAFT-release publish and the
+        # proof-artifact upload are delivery/observability, NOT build correctness. Run
+        # them only on real delivery need - a tag, or a manual workflow_dispatch with
+        # publish=true - never on ordinary iteration pushes. The runner/WSL deliverables
+        # copy (Pack step) is UNCONDITIONAL, so the APK stays retrievable either way.
+        # Failure-only uploads (compile-gate log, audit-fail bundle) and the evidence-gate
+        # are untouched. Weakens NO gate (HR-10): build correctness is proven by the
+        # compile-gate + evidence-gate regardless of whether delivery artifacts upload.
+        # Every skip logs its reason to the job summary. Enforced as a CI gate, not memory.
+        id: delivery-gate
+        if: always()
+        run: |
+          set -euo pipefail
+          DELIVER=0
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.publish }}" = "true" ]; then
+            DELIVER=1
+            REASON="manual workflow_dispatch publish=true (explicit delivery request)"
+          elif [ "${{ startsWith(github.ref, 'refs/tags/') }}" = "true" ]; then
+            DELIVER=1
+            REASON="tag push ${{ github.ref }} (release candidate)"
+          else
+            REASON="ordinary iteration push (event=${{ github.event_name }}, ref=${{ github.ref }}); no delivery request"
+          fi
+          echo "deliver=${DELIVER}" >> "$GITHUB_OUTPUT"
+          if [ "${DELIVER}" = "1" ]; then
+            echo "::notice::HR-20 delivery gate: PUBLISH - ${REASON}. DRAFT release + proof artifact WILL upload."
+            echo "- HR-20 delivery gate: PUBLISH (${REASON})" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "::notice::HR-20 delivery gate: SKIP DRAFT-release publish + proof-artifact upload - ${REASON}. APK still retrievable from the runner/WSL deliverables copy (Pack step, unconditional); evidence-gate + failure-only uploads unaffected; no gate weakened (HR-10)."
+            echo "- HR-20 delivery gate: SKIPPED DRAFT-release publish + proof-artifact upload (${REASON}); runner/WSL deliverables copy unchanged so the APK stays retrievable; no gate weakened (HR-10)." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
       - name: Publish APK to DRAFT release (bypass Actions storage quota)
         # Actions artifact storage quota is exhausted; release assets use separate
         # storage. A DRAFT release does NOT create a git tag (tag ref is only created
@@ -728,7 +772,8 @@ jobs:
         # from this draft release by the build agent for delivery.
         # NOTE: target_commitish MUST be a commit in MyForkTelegram (github.sha), NOT
         # the NagramX base SHA (steps.sha.outputs.sha lives in risin42/NagramX).
-        if: always() && steps.build.outputs.apk_name != ''
+        # HR-20: gated by the delivery cost-gate above (tag or manual publish=true).
+        if: always() && steps.build.outputs.apk_name != '' && steps.delivery-gate.outputs.deliver == '1'
         uses: softprops/action-gh-release@v2
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -835,8 +880,12 @@ jobs:
           if-no-files-found: warn
           retention-days: 7
       - name: Upload proof artifact
+        # HR-20: proof/ upload is observability, not correctness -> gated by the delivery
+        # cost-gate (tag or manual publish=true). On a skipped iteration push the proof
+        # still lands in the runner/WSL deliverables bundle via the unconditional Pack
+        # step, and the audit-fail bundle upload (failure-only) is untouched.
         continue-on-error: true
-        if: always() && steps.build.outputs.apk_name != ''
+        if: always() && steps.build.outputs.apk_name != '' && steps.delivery-gate.outputs.deliver == '1'
         uses: actions/upload-artifact@v4
         with:
           name: umbra-proof-${{ steps.sha.outputs.short }}
