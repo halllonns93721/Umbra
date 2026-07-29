@@ -79,6 +79,7 @@ for step in \
   129_warp_bootstrap_cold_start \
   130_masque_vpnservice \
   131_masque_aar_bundle \
+  132_masque_backend \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
