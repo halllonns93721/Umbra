@@ -81,6 +81,7 @@ for step in \
   131_masque_aar_bundle \
   132_masque_backend \
   133_warp_engine_seam \
+  134_masque_wire_controller \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
