@@ -127,7 +127,7 @@
 - AGP 9.2.1 / Gradle 9.6.0 / NDK 27.2.12479018 / compileSdk 36 / minSdk 27 /
   targetSdk 36 / JDK 21.
 - Flavored compile task: `compile<Flavor>DebugJavaWithJavac` (candidates Afat/Debug).
-- verCode: patch 96 bumped 1255 -> 1256 (delivered). Current = 1266 (patch 110); see §9.
+- verCode: patch 96 bumped 1255 -> 1256 (delivered). Current = 1290 (patch 134, E.6d-2, CI pending); last CONFIRMED = 1289 (patch 133, Build #265 green). See §9.
 - Signing — DO NOT TOUCH: v2, alias `umbra`, cert
   `49:39:4F:F6:3D:8D:B5:24:FF:E9:82:6F:58:B7:97:48:1A:5D:C5:1D:27:20:C2:97:8F:3A:3F:BD:51:88:D7:FB`,
   RSA 4096.
@@ -208,7 +208,13 @@ Umbra-only local log. Users + groups + channels in ONE mixed list
 - Storage: SharedPreferences. Strings in `strings_nax.xml`: `UmbraViewHistory`,
   `UmbraClearHistory`.
 
-### Auto-Bypass (AmneziaWG tunnel) — ACTIVE (supersedes the old "Phase 2 PLAN ONLY")
+### Auto-Bypass — SUPERSEDED BY MASQUE (see §9 + Phase E.6)
+> **NOTE (30 Jul 2026):** the shipping transport is now **MASQUE-over-QUIC (usque)** — AWG
+> provisioning is unreachable behind DPI in the target env (device-test #3). The AmneziaWG
+> engine below stays in-tree behind the `UmbraWarpEngine.BackendPort` seam (compile +
+> fallback), but the live device path is MASQUE (patches 130-134). The AWG history below is
+> retained for context only.
+
 Engine = the `com.zaneschepke:amneziawg-android:2.3.7` AAR (pkg `org.amnezia.awg.*`,
 Apache-2.0, `VpnService`-based) — NOT the old "in-process wireguard-go netstack +
 local SOCKS5" idea (superseded; see `docs/ARCHITECTURE.md`). Phases:
@@ -239,24 +245,30 @@ Full GitHub repo-page rebrand is still deferred.
 
 ---
 
-## 9. Current status (23 Jul 2026)
+## 9. Current status (30 Jul 2026)
 
-- **Operating model:** single unified build agent (Notion AI) — see §2/§4. The
-  Z.AI/GLM sandbox is retired; patches are forward-committed to origin via the
-  GitHub API and CI/runner is observed via the Umbra Local Gateway MCP.
+- **Operating model / CANON:** the single unified build agent is **Notion AI** (owner
+  decision, 30 Jul 2026) — see §2/§4. The Z.AI/GLM sandbox is retired. Notion AI authors
+  patches, forward-commits to origin, and observes CI/runner via the Umbra Local Gateway
+  MCP. The Notion-side dev logs (MASQUE dev-log + chat canon) are authoritative; the Z.AI
+  session-log is reference-only.
 - **INFRA v8.7 BLESSED** — byte+device-verified on patch 108 (run #193, `5975b31`).
-  Evidence-gate + compile-gate + runner-owned §7 counter + 36-fixture selftest all live.
-- **Auto-Bypass Phase C.1 = patch 110 LANDED GREEN.** Commit `cb140bc7`, CI
-  Build #29954802845 success. Adds the `org.telegram.umbra.warp` package
-  (`UmbraWarpConfig` .conf assembler + `UmbraWarpKeyStore` AndroidKeyStore
-  AES-GCM) + REDACTED `assets/umbra/warp_seed.conf`. verCode 1265 -> 1266,
-  versionName 12.9.0. NOTE: the CI "device test" step passes VACUOUSLY (no
-  androidTest harness yet); a real instrumented test lands with patch 111.
-- Prior: App Lock CLOSED; Peer View History delivered; Auto-Bypass A/B-0/B
-  (AAR engine bundle + sha256 pin) merged green; INFRA v8.7 patches 104-108.
-- Next: patch 111 (Phase C.2) — AAR keygen + OkHttp WARP registration client +
-  androidTest harness + `UmbraAwgConfigParseTest` + settings toggle (default OFF);
-  device-verify on Tecno Pova 5.
+- **TRANSPORT PIVOT — MASQUE, not AmneziaWG (see §7).** WARP/AWG provisioning is
+  unreachable behind DPI in the target environment (register() SocketTimeout to
+  api.cloudflareclient.com, device-test #3), so the shipping engine is MASQUE-over-QUIC
+  (usque / Connect-IP, RFC 9484) with SNI-fronting (`www.cloudflare.com:443`). The
+  AmneziaWG code stays in-tree behind the `UmbraWarpEngine.BackendPort` seam (compile +
+  fallback), but the live device path is MASQUE.
+- **Phase E.6 (MASQUE bring-up):** E.6a usque .aar ✅ · E.6b UmbraMasqueVpnService ✅ (#258)
+  · CI-1/HR-19/HR-20 gates ✅ (#259-#262) · E.6c-1 flatDir bundle ✅ (#263) · E.6c-2
+  UmbraMasqueBackend compile-only ✅ (#264) · **E.6d-1 BackendPort.isUsableConf seam ✅
+  CONFIRMED (patch 133, `86565be`, Build #265, verCode 1289)** · **E.6d-2 select MASQUE +
+  own the VpnService lifecycle (patch 134, `874008e`, verCode 1290) — pushed, CI
+  #30568421180 pending.**
+- Prior: App Lock CLOSED; Peer View History delivered; INFRA v8.7 patches 104-108;
+  Auto-Bypass A/B/C.1 (AWG) landed then superseded by the MASQUE pivot.
+- Next: E.6d-3 (foregroundServiceType/FGS for Android 14+), then device-test the live
+  MASQUE tunnel on Tecno Pova 5.
 
 ---
 
