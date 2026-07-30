@@ -80,6 +80,7 @@ for step in \
   130_masque_vpnservice \
   131_masque_aar_bundle \
   132_masque_backend \
+  133_warp_engine_seam \
 ; do
   script="$PATCH_DIR/${step}.py"
   if [ -f "$script" ]; then
